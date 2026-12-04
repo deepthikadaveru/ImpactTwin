@@ -1,0 +1,12 @@
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+ENV PYTHONPATH=/app/backend
+RUN apt-get update && apt-get install -y --no-install-recommends docker.io iproute2 iputils-ping && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml README.md ./
+COPY backend ./backend
+COPY lab ./lab
+RUN pip install --no-cache-dir .
+RUN mkdir -p /app/data /app/models /app/reports
+EXPOSE 8000
+CMD ["uvicorn","impacttwin.main:app","--host","0.0.0.0","--port","8000"]

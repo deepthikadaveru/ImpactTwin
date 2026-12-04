@@ -1,0 +1,17 @@
+name: impacttwin
+topology:
+  defaults: {kind: linux, image: impacttwin/frr:1.0}
+  nodes: {r1: {}, r2: {}, r3: {}, r4: {}, r5: {}}
+  links:
+    - endpoints: ["r1:eth1", "r2:eth1"]
+      vars: {link_id: r1-r2}
+    - endpoints: ["r1:eth2", "r3:eth1"]
+      vars: {link_id: r1-r3}
+    - endpoints: ["r2:eth2", "r4:eth1"]
+      vars: {link_id: r2-r4}
+    - endpoints: ["r3:eth2", "r4:eth2"]
+      vars: {link_id: r3-r4}
+    - endpoints: ["r4:eth3", "r5:eth1"]
+      vars: {link_id: r4-r5}
+    - endpoints: ["r2:eth3", "r3:eth3"]
+      vars: {link_id: r2-r3}

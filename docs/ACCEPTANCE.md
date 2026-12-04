@@ -1,0 +1,13 @@
+# Acceptance checklist
+- [ ] Clean `docker compose up --build` works; frontend/API health pass.
+- [ ] Campaign creation validates input and persists after restart.
+- [ ] Containerlab deploys five routers; OSPF adjacencies form.
+- [ ] Loopback reachability works repeatedly before experiments.
+- [ ] Every link ID maps to the correct endpoint interfaces.
+- [ ] Link failure produces measured route/RTT/loss/reachability outcomes.
+- [ ] Recovery works after forced failures; baseline is verified.
+- [ ] Only actual measurements count as measured records.
+- [ ] Repeated scenarios remain within one data split.
+- [ ] Baseline and each GNN use identical topology-aware splits.
+- [ ] Prediction timestamp precedes change timestamp.
+- [ ] Reports trace results to command evidence.

@@ -1,0 +1,51 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Frontend (React / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Large Datasets & Raw Archives
+datasets/
+*.tar.gz
+*.zip
+*.jsonl
+!data/sample_*.jsonl
+!data/*sample*.csv
+
+# Model Checkpoints & Artifacts
+models/checkpoints/
+*.pt
+*.pth
+*.pkl
+*.joblib
+
+# Local Databases, Logs & Environment Secrets
+.env
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# GNNet 2021 & Generated Data Folders
+datasets/
+data/gnnet-ch21-dataset*/
+data/processed/
+data/raw/
+*.tar.gz
+*.zip
+*.jsonl
+!data/sample_*.jsonl
+!data/experiments/*
