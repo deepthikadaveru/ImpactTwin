@@ -1,73 +1,236 @@
-"""Reproducible four-model comparison for graph-level regression datasets."""
+"""Topology-held-out graph regression with leakage-safe preprocessing and baselines."""
 from __future__ import annotations
-import json, random
+
+import json
+import random
 from pathlib import Path
+
+import joblib
 import numpy as np
 import torch
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupShuffleSplit
+
 from .models import MODEL_REGISTRY, build_model
 
 
 def load_jsonl(path):
-    records=[]
-    for line_no,line in enumerate(Path(path).read_text(encoding='utf-8').splitlines(),1):
-        if not line.strip(): continue
-        r=json.loads(line)
-        for key in ('x','edge_index','target','topology_id'):
-            if key not in r: raise ValueError(f'{path}:{line_no} missing {key}')
-        x=np.asarray(r['x'],dtype=np.float32); edges=np.asarray(r['edge_index'],dtype=np.int64)
-        if x.ndim!=2 or not len(x): raise ValueError(f'{path}:{line_no} x must be a non-empty [nodes, features] matrix')
-        if edges.size==0: edges=np.empty((2,0),dtype=np.int64)
-        if edges.ndim!=2 or edges.shape[0]!=2: raise ValueError(f'{path}:{line_no} edge_index must have shape [2, edges]')
-        if edges.size and (edges.min()<0 or edges.max()>=len(x)): raise ValueError(f'{path}:{line_no} edge index outside node range')
-        if not np.isfinite(x).all() or not np.isfinite(float(r['target'])): raise ValueError(f'{path}:{line_no} contains non-finite values')
-        records.append({'x':x,'edge_index':edges,'target':float(r['target']),'topology_id':str(r['topology_id']),'sample_id':str(r.get('sample_id',line_no))})
-    if len(records)<4: raise ValueError('Need at least four graph records for train/test evaluation.')
+    records = []
+    target_metadata = set()
+    for line_no, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{line_no} is invalid JSON: {exc.msg}") from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"{path}:{line_no} must be a JSON object.")
+        missing = [key for key in ("x", "edge_index", "target", "topology_id") if key not in row]
+        if missing:
+            raise ValueError(f"{path}:{line_no} missing required fields: {missing}")
+        try:
+            x = np.asarray(row["x"], dtype=np.float32)
+            edge_index = np.asarray(row["edge_index"], dtype=np.int64)
+            target = float(row["target"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{path}:{line_no} contains non-numeric graph data.") from exc
+        if x.ndim != 2 or not x.shape[0] or not x.shape[1]:
+            raise ValueError(f"{path}:{line_no} x must be a non-empty [nodes, features] matrix.")
+        if edge_index.size == 0:
+            edge_index = np.empty((2, 0), dtype=np.int64)
+        if edge_index.ndim != 2 or edge_index.shape[0] != 2:
+            raise ValueError(f"{path}:{line_no} edge_index must have shape [2, edges].")
+        if edge_index.size and (edge_index.min() < 0 or edge_index.max() >= len(x)):
+            raise ValueError(f"{path}:{line_no} edge index is outside the node range.")
+        if not np.isfinite(x).all() or not np.isfinite(target):
+            raise ValueError(f"{path}:{line_no} contains NaN or infinite values.")
+        topology_id = str(row["topology_id"]).strip()
+        if not topology_id:
+            raise ValueError(f"{path}:{line_no} topology_id cannot be empty.")
+        target_name = str(row.get("target_name", "target"))
+        target_unit = str(row.get("target_unit", "unspecified"))
+        target_metadata.add((target_name, target_unit))
+        records.append({
+            "x": x, "edge_index": edge_index, "target": target,
+            "topology_id": topology_id, "sample_id": str(row.get("sample_id", line_no)),
+            "target_name": target_name, "target_unit": target_unit,
+        })
+    if len(target_metadata) > 1:
+        raise ValueError("All records in one training run must use the same target_name and target_unit.")
+    if len(records) < 4:
+        raise ValueError("Need at least four graph records for train/test evaluation.")
     return records
 
 
-def compare_models(records, out_dir='models/checkpoints', epochs=60, seed=42, hidden=64, lr=1e-3):
-    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
-    if len({r['topology_id'] for r in records})<2: raise ValueError('Need at least two distinct topology_id groups to avoid node/scenario leakage.')
-    dims={r['x'].shape[1] for r in records}
-    if len(dims)!=1: raise ValueError('All graphs must have the same number of node features.')
-    # Keep caller-owned records unchanged; normalize a private copy exactly once.
-    X=np.concatenate([r['x'] for r in records],axis=0); mu=X.mean(0); sigma=X.std(0); sigma[sigma<1e-8]=1
-    records=[{**r, 'x': ((r['x']-mu)/sigma).astype(np.float32, copy=False)} for r in records]
-    groups=np.array([r['topology_id'] for r in records]); indices=np.arange(len(records))
-    split=GroupShuffleSplit(n_splits=1,test_size=.25,random_state=seed)
-    tr,te=next(split.split(indices,groups=groups)); device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    out=Path(out_dir); out.mkdir(parents=True,exist_ok=True); reports=[]
+def _tensors(record, device):
+    return (
+        torch.as_tensor(record["x"], dtype=torch.float32, device=device),
+        torch.as_tensor(record["edge_index"], dtype=torch.long, device=device),
+        torch.as_tensor(record["target"], dtype=torch.float32, device=device),
+    )
+
+
+def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3):
+    if epochs < 1 or hidden < 1 or lr <= 0:
+        raise ValueError("epochs and hidden must be positive; lr must be greater than zero.")
+    if len(records) < 4:
+        raise ValueError("Need at least four graph records for evaluation.")
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+    groups = np.asarray([str(row.get("topology_id", "")).strip() for row in records])
+    if np.any(groups == "") or len(np.unique(groups)) < 3:
+        raise ValueError("Need at least three non-empty topology_id groups for disjoint fit, validation and test sets.")
+    feature_dims = {np.asarray(row["x"]).shape[1] for row in records}
+    if len(feature_dims) != 1:
+        raise ValueError("All graphs must have the same number of node features.")
+
+    # Split before preprocessing. No held-out topology contributes to scaler statistics.
+    indices = np.arange(len(records))
+    train_val_idx, test_idx = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed).split(indices, groups=groups)
+    )
+    if len(np.unique(groups[train_val_idx])) < 2:
+        raise ValueError("Training partition needs at least two topology groups for validation.")
+    fit_rel, val_rel = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed + 1).split(
+            train_val_idx, groups=groups[train_val_idx]
+        )
+    )
+    fit_idx, val_idx = train_val_idx[fit_rel], train_val_idx[val_rel]
+    if not len(fit_idx) or not len(val_idx) or not len(test_idx):
+        raise ValueError("Topology split produced an empty partition; add more topology groups.")
+
+    fit_nodes = np.concatenate([np.asarray(records[int(i)]["x"], dtype=np.float32) for i in fit_idx], axis=0)
+    feature_mean = fit_nodes.mean(axis=0)
+    feature_std = fit_nodes.std(axis=0)
+    feature_std[feature_std < 1e-8] = 1.0
+    normalized = [
+        {**row, "x": ((np.asarray(row["x"], dtype=np.float32) - feature_mean) / feature_std).astype(np.float32)}
+        for row in records
+    ]
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    output = Path(out_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    reports = []
+    target_name = records[0].get("target_name", "target")
+    target_unit = records[0].get("target_unit", "unspecified")
+
     for name in MODEL_REGISTRY:
-        torch.manual_seed(seed); model=build_model(name,dims.pop() if False else records[0]['x'].shape[1],hidden).to(device)
-        optimizer=torch.optim.AdamW(model.parameters(),lr=lr,weight_decay=1e-4); best=float('inf'); best_state=None; patience=12; stale=0
-        # A group-aware test set remains untouched; early stopping uses a split of training records only.
-        inner_groups=groups[tr]
-        if len(set(inner_groups))>1:
-            a,b=next(GroupShuffleSplit(n_splits=1,test_size=.2,random_state=seed).split(tr,groups=inner_groups)); fit_idx=tr[a]; val_idx=tr[b]
-        else: fit_idx=tr; val_idx=tr
+        torch.manual_seed(seed)
+        model = build_model(name, next(iter(feature_dims)), hidden).to(device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+        best_loss, best_state, stale, patience = float("inf"), None, 0, 12
         for epoch in range(epochs):
-            model.train(); fit_order=fit_idx.copy(); np.random.shuffle(fit_order)
-            for idx in fit_order:
-                r=records[int(idx)]; x=torch.tensor(r['x'],device=device); e=torch.tensor(r['edge_index'],device=device); y=torch.tensor(r['target'],device=device,dtype=torch.float32)
-                optimizer.zero_grad(); pred=model(x,e); loss=(pred-y).square(); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),2.0); optimizer.step()
-            model.eval(); vals=[]
+            model.train()
+            order = fit_idx.copy()
+            np.random.shuffle(order)
+            for index in order:
+                x, edge_index, target = _tensors(normalized[int(index)], device)
+                optimizer.zero_grad(set_to_none=True)
+                loss = (model(x, edge_index) - target).square()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                optimizer.step()
+            model.eval()
+            validation_losses = []
             with torch.no_grad():
-                for idx in val_idx:
-                    r=records[int(idx)]; vals.append((float(model(torch.tensor(r['x'],device=device),torch.tensor(r['edge_index'],device=device)).cpu())-r['target'])**2)
-            v=float(np.mean(vals))
-            if v<best-1e-8: best=v; best_state={k:v.detach().cpu().clone() for k,v in model.state_dict().items()}; stale=0
-            else: stale+=1
-            if stale>=patience: break
-        if best_state: model.load_state_dict(best_state)
-        model.eval(); truth=[]; pred=[]
+                for index in val_idx:
+                    x, edge_index, target = _tensors(normalized[int(index)], device)
+                    validation_losses.append(float((model(x, edge_index) - target).square().cpu()))
+            validation_loss = float(np.mean(validation_losses))
+            if validation_loss < best_loss - 1e-8:
+                best_loss = validation_loss
+                best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+                stale = 0
+            else:
+                stale += 1
+            if stale >= patience:
+                break
+        if best_state is None:
+            raise RuntimeError(f"{name} did not produce a validation checkpoint.")
+        model.load_state_dict(best_state)
+        model.eval()
+        truth, predictions = [], []
         with torch.no_grad():
-            for idx in te:
-                r=records[int(idx)]; truth.append(r['target']); pred.append(float(model(torch.tensor(r['x'],device=device),torch.tensor(r['edge_index'],device=device)).cpu()))
-        mae=float(mean_absolute_error(truth,pred)); rmse=float(np.sqrt(mean_squared_error(truth,pred))); r2=float(r2_score(truth,pred)) if len(truth)>1 else None
-        report={'model':name,'target':'graph_level_regression_target','records':len(records),'train_records':len(tr),'test_records':len(te),'topology_groups':len(set(groups)),'epochs_run':epoch+1,'mae':mae,'rmse':rmse,'r2':r2,'device':str(device),'split':'GroupShuffleSplit by topology_id','seed':seed,'warning':'Scores are valid only for the dataset target/units and split used; use repeated topology-held-out runs before making broad generalization claims.'}
-        torch.save({'model_name':name,'state_dict':model.state_dict(),'input_dim':records[0]['x'].shape[1],'hidden':hidden,'feature_mean':mu.tolist(),'feature_std':sigma.tolist(),'evaluation':report},out/f'{name.lower()}_best.pt')
-        (out/f'{name.lower()}_metrics.json').write_text(json.dumps(report,indent=2),encoding='utf-8'); reports.append(report)
-    (out/'model_comparison.json').write_text(json.dumps({'models':reports,'selection_rule':'Choose by held-out MAE/RMSE and calibration; do not select using training score.','data_count':len(records)},indent=2),encoding='utf-8')
-    return sorted(reports,key=lambda r:r['mae'])
+            for index in test_idx:
+                x, edge_index, target = _tensors(normalized[int(index)], device)
+                truth.append(float(target.cpu()))
+                predictions.append(float(model(x, edge_index).cpu()))
+        report = {
+            "model": name, "target": target_name, "target_unit": target_unit,
+            "records": len(records), "fit_records": len(fit_idx),
+            "validation_records": len(val_idx), "test_records": len(test_idx),
+            "fit_topology_groups": len(set(groups[fit_idx])),
+            "validation_topology_groups": len(set(groups[val_idx])),
+            "test_topology_groups": len(set(groups[test_idx])),
+            "epochs_run": epoch + 1, "validation_mse": best_loss,
+            "mae": float(mean_absolute_error(truth, predictions)),
+            "rmse": float(np.sqrt(mean_squared_error(truth, predictions))),
+            "r2": float(r2_score(truth, predictions)) if len(truth) > 1 else None,
+            "device": str(device), "split": "disjoint GroupShuffleSplit by topology_id", "seed": seed,
+            "warning": "Scores apply only to this target, unit, data provenance and split. Repeat across held-out topologies before making generalisation claims.",
+        }
+        torch.save({
+            "model_name": name, "state_dict": model.state_dict(),
+            "input_dim": next(iter(feature_dims)), "hidden": hidden,
+            "feature_mean": feature_mean.tolist(), "feature_std": feature_std.tolist(),
+            "evaluation": report,
+        }, output / f"{name.lower()}_best.pt")
+        (output / f"{name.lower()}_metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        reports.append(report)
+
+    # Mean and RF baselines use exactly the same fit/test topology groups.
+    def pooled(index):
+        node_features = normalized[int(index)]["x"]
+        return np.concatenate((node_features.mean(axis=0), node_features.max(axis=0)))
+
+    y_fit = np.asarray([normalized[int(i)]["target"] for i in fit_idx], dtype=float)
+    y_test = np.asarray([normalized[int(i)]["target"] for i in test_idx], dtype=float)
+    common = {
+        "target": target_name, "target_unit": target_unit, "records": len(records),
+        "fit_records": len(fit_idx), "validation_records": len(val_idx), "test_records": len(test_idx),
+        "fit_topology_groups": len(set(groups[fit_idx])),
+        "validation_topology_groups": len(set(groups[val_idx])),
+        "test_topology_groups": len(set(groups[test_idx])),
+        "split": "Same topology-held-out fit/test partitions as GNN models", "seed": seed,
+    }
+    mean_prediction = np.full_like(y_test, y_fit.mean())
+    mean_report = {
+        **common, "model": "MeanRegressor",
+        "mae": float(mean_absolute_error(y_test, mean_prediction)),
+        "rmse": float(np.sqrt(mean_squared_error(y_test, mean_prediction))),
+        "r2": float(r2_score(y_test, mean_prediction)) if len(y_test) > 1 else None,
+    }
+    reports.append(mean_report)
+
+    rf_fit = np.stack([pooled(i) for i in fit_idx])
+    rf_test = np.stack([pooled(i) for i in test_idx])
+    forest = RandomForestRegressor(n_estimators=300, min_samples_leaf=2, random_state=seed, n_jobs=-1)
+    forest.fit(rf_fit, y_fit)
+    rf_predictions = forest.predict(rf_test)
+    rf_report = {
+        **common, "model": "RandomForestRegressor",
+        "mae": float(mean_absolute_error(y_test, rf_predictions)),
+        "rmse": float(np.sqrt(mean_squared_error(y_test, rf_predictions))),
+        "r2": float(r2_score(y_test, rf_predictions)) if len(y_test) > 1 else None,
+        "features": "mean/max pooled node features; scaler fitted on fit partition only",
+    }
+    joblib.dump({
+        "model": forest, "feature_mean": feature_mean.tolist(),
+        "feature_std": feature_std.tolist(), "evaluation": rf_report,
+    }, output / "randomforest_baseline.joblib")
+    (output / "randomforest_baseline_metrics.json").write_text(json.dumps(rf_report, indent=2), encoding="utf-8")
+    reports.append(rf_report)
+
+    comparison = {
+        "models": reports,
+        "selection_rule": "Compare all GNNs with MeanRegressor and RandomForestRegressor on identical held-out topology groups; select using held-out MAE/RMSE and calibration.",
+        "data_count": len(records), "target": target_name, "target_unit": target_unit, "split_seed": seed,
+    }
+    (output / "model_comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+    return sorted(reports, key=lambda row: row["mae"])
