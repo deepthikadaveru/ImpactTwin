@@ -21,13 +21,23 @@ def _aggregate_mean(x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
     return out / deg.clamp_min(1)
 
 
-def _normalized_adjacency(x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
-    n = x.size(0); device=x.device; dtype=x.dtype
-    a = torch.zeros((n,n), device=device, dtype=dtype)
-    if edge_index.numel(): a[edge_index[0].long(), edge_index[1].long()] = 1
-    a.fill_diagonal_(1)
-    deg = a.sum(1).clamp_min(1).pow(-0.5)
-    return deg[:,None] * a * deg[None,:]
+def _scaled_laplacian(x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+    """Return the symmetric normalized Laplacian scaled for Chebyshev filters.
+
+    With lambda_max(L_norm) approximated by 2, L_tilde = L_norm - I = -D^-1/2 A D^-1/2.
+    Isolated nodes yield a zero row/column rather than NaNs.
+    """
+    n = x.size(0)
+    adjacency = torch.zeros((n, n), device=x.device, dtype=x.dtype)
+    if edge_index.numel():
+        src, dst = edge_index[0].long(), edge_index[1].long()
+        adjacency[src, dst] = 1
+        adjacency[dst, src] = 1
+    adjacency.fill_diagonal_(0)
+    degree = adjacency.sum(dim=1)
+    inv_sqrt_degree = degree.clamp_min(1).rsqrt()
+    normalized_adjacency = inv_sqrt_degree[:, None] * adjacency * inv_sqrt_degree[None, :]
+    return -normalized_adjacency
 
 
 class GraphSAGELayer(nn.Module):
@@ -47,11 +57,11 @@ class ChebLayer(nn.Module):
     def __init__(self,in_dim,out_dim,k=3):
         super().__init__(); self.k=k; self.lins=nn.ModuleList(nn.Linear(in_dim,out_dim,bias=False) for _ in range(k)); self.bias=nn.Parameter(torch.zeros(out_dim))
     def forward(self,x,edge_index):
-        a=_normalized_adjacency(x,edge_index); t0=x; terms=[self.lins[0](t0)]
+        laplacian=_scaled_laplacian(x,edge_index); t0=x; terms=[self.lins[0](t0)]
         if self.k>1:
-            t1=a@x; terms.append(self.lins[1](t1))
+            t1=laplacian@x; terms.append(self.lins[1](t1))
             for i in range(2,self.k):
-                t2=2*(a@t1)-t0; terms.append(self.lins[i](t2)); t0,t1=t1,t2
+                t2=2*(laplacian@t1)-t0; terms.append(self.lins[i](t2)); t0,t1=t1,t2
         return F.relu(sum(terms)+self.bias)
 class ChebNet(nn.Module):
     def __init__(self,in_dim,hidden=64,dropout=.15):
@@ -62,12 +72,12 @@ class ChebNet(nn.Module):
 
 class ResGatedLayer(nn.Module):
     def __init__(self,in_dim,out_dim):
-        super().__init__(); self.src=nn.Linear(in_dim,out_dim); self.dst=nn.Linear(in_dim,out_dim); self.gate=nn.Linear(in_dim*2,out_dim); self.update=nn.Sequential(nn.Linear(out_dim,out_dim),nn.GELU(),nn.Linear(out_dim,out_dim)); self.skip=nn.Linear(in_dim,out_dim); self.norm=nn.LayerNorm(out_dim)
+        super().__init__(); self.src=nn.Linear(in_dim,out_dim); self.gate=nn.Linear(in_dim*2,out_dim); self.update=nn.Sequential(nn.Linear(out_dim,out_dim),nn.GELU(),nn.Linear(out_dim,out_dim)); self.skip=nn.Linear(in_dim,out_dim); self.norm=nn.LayerNorm(out_dim)
     def forward(self,x,edge_index):
-        n=x.size(0); agg=torch.zeros((n,self.skip.out_features),device=x.device,dtype=x.dtype); den=torch.zeros((n,1),device=x.device,dtype=x.dtype)
+        n=x.size(0); agg=torch.zeros((n,self.skip.out_features),device=x.device,dtype=x.dtype); den=torch.zeros((n,self.skip.out_features),device=x.device,dtype=x.dtype)
         if edge_index.numel():
-            s,d=edge_index[0].long(),edge_index[1].long(); g=torch.sigmoid(self.gate(torch.cat([x[s],x[d]],-1))); msg=self.src(x[s])*g; agg.index_add_(0,d,msg); den.index_add_(0,d,g.mean(-1,keepdim=True))
-        agg=agg/den.clamp_min(1); return F.gelu(self.norm(self.skip(x)+self.update(agg)))
+            s,d=edge_index[0].long(),edge_index[1].long(); g=torch.sigmoid(self.gate(torch.cat([x[s],x[d]],-1))); msg=self.src(x[s])*g; agg.index_add_(0,d,msg); den.index_add_(0,d,g)
+        agg=agg/den.clamp_min(1e-6); return F.gelu(self.norm(self.skip(x)+self.update(agg)))
 class ResGatedGCN(nn.Module):
     def __init__(self,in_dim,hidden=64,dropout=.15):
         super().__init__(); self.l1=ResGatedLayer(in_dim,hidden); self.l2=ResGatedLayer(hidden,hidden); self.drop=dropout; self.head=nn.Sequential(nn.Linear(hidden*2,hidden),nn.GELU(),nn.Dropout(dropout),nn.Linear(hidden,1))
