@@ -1,21 +1,44 @@
 import argparse, json
+from pathlib import Path
 from impacttwin.gnn.training import load_jsonl, compare_models
 from impacttwin.gnn.gnnet import iter_gnnet_records
+from impacttwin.gnn.gnnet_cache import read_scenario_cache, write_scenario_cache
 p=argparse.ArgumentParser(description='Train and compare ImpactTwin GNN architectures on graph JSONL records.')
 source = p.add_mutually_exclusive_group(required=True)
 source.add_argument('--data',help='JSONL file using the schema in docs/GNN_TRAINING.md')
 source.add_argument('--gnnet-root',help='Run a capped pilot on official GNNet train and validation archives')
 p.add_argument('--max-records',type=int,help='Required maximum number of records per GNNet split')
+p.add_argument('--paths-per-scenario',type=int,help='Sample this many paths per selected GNNet scenario using --seed')
+p.add_argument('--compact-cache-dir',type=Path,help='Write and verify a fresh compact cache for the seeded pilot')
 p.add_argument('--out',default='models/checkpoints'); p.add_argument('--epochs',type=int,default=60); p.add_argument('--seed',type=int,default=42); p.add_argument('--hidden',type=int,default=64)
 a = p.parse_args()
 if a.gnnet_root:
     if a.max_records is None or a.max_records < 1:
         p.error('--gnnet-root requires a positive --max-records per split')
-    rows = list(iter_gnnet_records(a.gnnet_root, 'train', a.max_records, capacity_features=True))
-    validation = list(iter_gnnet_records(a.gnnet_root, 'validation', a.max_records, capacity_features=True))
+    if a.paths_per_scenario is not None and a.paths_per_scenario < 1:
+        p.error('--paths-per-scenario must be positive')
+    if a.compact_cache_dir and a.paths_per_scenario is None:
+        p.error('--compact-cache-dir requires --paths-per-scenario')
+    if a.compact_cache_dir:
+        a.compact_cache_dir.mkdir(parents=True, exist_ok=False)
+    partitions = []
+    for split in ('train', 'validation'):
+        seed = a.seed if a.paths_per_scenario is not None else None
+        direct = list(iter_gnnet_records(a.gnnet_root, split, a.max_records, capacity_features=True,
+                                         sample_seed=seed, paths_per_scenario=a.paths_per_scenario))
+        if a.compact_cache_dir:
+            path = a.compact_cache_dir / f'{split}.jsonl.gz'
+            write_scenario_cache(path, direct)
+            compact = list(read_scenario_cache(path))
+            if compact != direct:
+                raise RuntimeError(f'Compact GNNet records differ from direct reads for {split}')
+            partitions.append(compact)
+        else:
+            partitions.append(direct)
+    rows, validation = partitions
     reports = compare_models(rows, a.out, a.epochs, a.seed, a.hidden, validation_records=validation)
 else:
-    if a.max_records is not None:
-        p.error('--max-records requires --gnnet-root')
+    if a.max_records is not None or a.paths_per_scenario is not None or a.compact_cache_dir:
+        p.error('GNNet sampling and cache options require --gnnet-root')
     reports = compare_models(load_jsonl(a.data), a.out, a.epochs, a.seed, a.hidden)
 print(json.dumps(reports, indent=2))

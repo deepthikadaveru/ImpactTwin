@@ -5,6 +5,7 @@ from impacttwin.gnn.gnnet import _scenario_load, _capacity_features
 from pathlib import Path
 import networkx as nx
 from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl, _read_route_file, _traffic_values, _parse_gml
+from impacttwin.gnn.gnnet_cache import read_scenario_cache, write_scenario_cache
 
 def test_streams_gnnet_archive_without_extracting(tmp_path):
     root=tmp_path/'data'; split=root/'gnnet-ch21-dataset-train'; size=split/'3'
@@ -94,6 +95,14 @@ def test_scenario_status_and_bandwidth_override(tmp_path):
     records = list(iter_gnnet_records(tmp_path, capacity_features=True))
     assert [(row['sample_id'].split(':')[3], row['target']) for row in records] == [('1', 2), ('2', 3)]
     np.testing.assert_allclose([row['x'][0][15:17] for row in records], [[50, 0.8], [100, 0.4]])
+
+    options = dict(capacity_features=True, sample_seed=20261209, paths_per_scenario=1)
+    sampled = list(iter_gnnet_records(tmp_path, max_records=1, **options))
+    assert len(sampled) == 1 and sampled[0] in records
+    assert list(iter_gnnet_records(tmp_path, max_records=1, **options)) == sampled
+    cache = tmp_path / 'sample.jsonl.gz'
+    write_scenario_cache(cache, records)
+    assert list(read_scenario_cache(cache)) == records
 
 
 def test_route_index_ignores_line_order(tmp_path):

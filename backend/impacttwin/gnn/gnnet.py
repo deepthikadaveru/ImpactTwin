@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse, json, tarfile
 from math import isfinite
 from pathlib import Path
+from random import Random
+from collections import defaultdict
 from typing import Iterator
 import networkx as nx
 import numpy as np
@@ -190,7 +192,24 @@ def _capacity_features(route, scenario):
         extra[v,2]=i/(len(route)-1)
     return np.concatenate((node,extra),axis=1)
 
-def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None, capacity_features: bool=False) -> Iterator[dict]:
+def _sample_archives(size_dirs, split_dir, seed):
+    strata = defaultdict(list)
+    for size_dir in size_dirs:
+        size = int(size_dir.name)
+        setting = size_dir.relative_to(split_dir).parent.as_posix()
+        band = size if setting == "." else (0 if size < 100 else 1 if size < 200 else 2)
+        strata[setting, band].extend(sorted(size_dir.glob("results_*.tar.gz")))
+    rng = Random(seed)
+    selected = defaultdict(list)
+    for key in sorted(strata):
+        if strata[key]:
+            archive = rng.choice(strata[key])
+            selected[archive.parent].append(archive)
+    return selected
+
+
+def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None, capacity_features: bool=False, *,
+                       sample_seed: int|None=None, paths_per_scenario: int|None=None) -> Iterator[dict]:
     """Yield path-level samples from one GNNet split directory."""
     root=Path(root)
     if split not in SPLITS: raise ValueError(f"Unknown split: {split}")
@@ -199,11 +218,19 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
     emitted=0
     size_dirs=sorted(p for p in split_dir.rglob("*") if p.is_dir() and p.name.isdigit() and (p/"graphs").is_dir() and (p/"routings").is_dir())
     if not size_dirs: raise ValueError(f"No topology directories found in {split_dir}")
+    if sample_seed is not None and (paths_per_scenario is None or paths_per_scenario < 1):
+        raise ValueError("Seeded GNNet sampling requires a positive paths_per_scenario.")
+    selections = None if sample_seed is None else _sample_archives(size_dirs, split_dir, sample_seed)
+    if selections is not None and max_records is not None:
+        quota = sum(map(len, selections.values())) * paths_per_scenario
+        if quota > max_records:
+            raise ValueError(f"{split} needs --max-records of at least {quota} to cover all sampled strata.")
     for size_dir in size_dirs:
         n=int(size_dir.name); graphs_dir=size_dir/"graphs"; routes_dir=size_dir/"routings"
         if not graphs_dir.is_dir() or not routes_dir.is_dir(): continue
         graph_cache={}
-        for archive in sorted(size_dir.glob("results_*.tar.gz")):
+        archives = sorted(size_dir.glob("results_*.tar.gz")) if selections is None else selections.get(size_dir, ())
+        for archive in archives:
             try:
                 with tarfile.open(archive,"r:gz") as tf:
                     names=_read_member(tf,"input_files.txt")
@@ -215,7 +242,16 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
             count=len(names)
             if len(traffic)!=count or len(statuses)!=count or (results is not None and len(results)!=count):
                 raise ValueError(f"Scenario count mismatch in {archive}")
-            for row_i in range(count):
+            rng = None
+            if selections is None:
+                scenario_indices = range(count)
+            else:
+                rng = Random(f"{sample_seed}:{split}:{archive.relative_to(split_dir).as_posix()}")
+                stable_indices = [i for i, status in enumerate(statuses) if status.split(";")[2:3] == ["OK"]]
+                if not stable_indices:
+                    raise ValueError(f"No stable scenarios in sampled archive {archive}")
+                scenario_indices = (rng.choice(stable_indices),)
+            for row_i in scenario_indices:
                 parts=names[row_i].strip().split(";")
                 if len(parts) not in (3, 4): raise ValueError(f"Invalid scenario reference in {archive}: {names[row_i]}")
                 sim_id, graph_name, route_name=(p.strip() for p in parts[:3])
@@ -248,34 +284,42 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                         edges.append([int(u),int(v)])
                         if not g.is_directed(): edges.append([int(v),int(u)])
                 edge_index=np.asarray(edges,dtype=np.int64).T.tolist() if edges else [[],[]]
-                for src in range(n_actual):
-                    for dst in range(n_actual):
-                        if src==dst: continue
-                        idx=src*n_actual+dst
-                        lam,pkt=traffic_rows[idx]
-                        if lam<=0 or pkt<=0: continue
-                        route=routes.get((src,dst))
-                        if not route or any(not g.has_edge(u,v) for u,v in zip(route,route[1:])):
-                            raise ValueError(f"Missing or invalid active route {(src,dst)} in {route_path}")
-                        delay=None
-                        if metric_rows is not None:
-                            m=metric_rows[idx]
-                            if len(m)<4: raise ValueError(f"Invalid metrics for {(src,dst)} in {archive}")
-                            if m[1]<=0 or not np.isfinite(m[3]) or m[3]<0: continue
-                            delay=float(m[3])
-                        x=_graph_features(g,src,dst,route,lam,pkt)
-                        if scenario is not None:
-                            x=np.concatenate((x,_capacity_features(route,scenario)),axis=1)
-                        yield {
-                            "sample_id":f"{split}:{size_dir.relative_to(split_dir).as_posix()}:{archive.stem}:{sim_id}:{src}:{dst}",
-                            "topology_id":f"{size_dir.relative_to(split_dir).as_posix()}:{graph_name}",
-                            "source":src,"destination":dst,"route":route,
-                            "x":x.tolist(),"edge_index":edge_index,"target":delay,
-                            "target_name":"mean_path_delay","target_unit":"GNNet simulator time units",
-                            "data_origin":"gnnet_omnetpp_simulation","split":split,
-                        }
-                        emitted+=1
-                        if max_records is not None and emitted>=max_records: return
+                indices = range(npaths)
+                if rng is not None:
+                    indices = rng.sample(indices, len(indices))
+                scenario_emitted = 0
+                for idx in indices:
+                    src, dst = divmod(idx, n_actual)
+                    if src==dst: continue
+                    lam,pkt=traffic_rows[idx]
+                    if lam<=0 or pkt<=0: continue
+                    route=routes.get((src,dst))
+                    if not route or any(not g.has_edge(u,v) for u,v in zip(route,route[1:])):
+                        raise ValueError(f"Missing or invalid active route {(src,dst)} in {route_path}")
+                    delay=None
+                    if metric_rows is not None:
+                        m=metric_rows[idx]
+                        if len(m)<4: raise ValueError(f"Invalid metrics for {(src,dst)} in {archive}")
+                        if m[1]<=0 or not np.isfinite(m[3]) or m[3]<0: continue
+                        delay=float(m[3])
+                    x=_graph_features(g,src,dst,route,lam,pkt)
+                    if scenario is not None:
+                        x=np.concatenate((x,_capacity_features(route,scenario)),axis=1)
+                    yield {
+                        "sample_id":f"{split}:{size_dir.relative_to(split_dir).as_posix()}:{archive.stem}:{sim_id}:{src}:{dst}",
+                        "topology_id":f"{size_dir.relative_to(split_dir).as_posix()}:{graph_name}",
+                        "source":src,"destination":dst,"route":route,
+                        "x":x.tolist(),"edge_index":edge_index,"target":delay,
+                        "target_name":"mean_path_delay","target_unit":"GNNet simulator time units",
+                        "data_origin":"gnnet_omnetpp_simulation","split":split,
+                    }
+                    emitted+=1
+                    scenario_emitted += 1
+                    if max_records is not None and emitted>=max_records: return
+                    if rng is not None and scenario_emitted >= paths_per_scenario:
+                        break
+                if rng is not None and scenario_emitted < paths_per_scenario:
+                    raise ValueError(f"{archive}, scenario {sim_id}: only {scenario_emitted} eligible paths")
 
 def convert_to_jsonl(root: str|Path, split: str, output: str|Path, max_records: int|None=None, capacity_features: bool=False) -> int:
     output=Path(output); output.parent.mkdir(parents=True,exist_ok=True); count=0

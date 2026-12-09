@@ -9,6 +9,7 @@
 - Match DataNet's scenario selection by excluding non-OK stability rows while preserving archive row alignment. Apply optional bandwidth overrides to a scenario-local graph so the cached base topology remains valid for later scenarios.
 - Raw data immutable; avoid full path-level JSONL. 2 GiB cache is a proposed budget, not measured requirement. Benchmark before selecting format.
 - Pilot compact per-scenario storage for repeated training reads. In the bounded train and validation benchmark it reproduced direct-read inputs exactly and had the shortest measured read times. Keep direct archive reads as the reference and defer a production cache format and size policy until the split-aware loader is verified.
+- Use seeded sampling per training size and per validation setting and size band for bounded coverage. Draw equal path counts per selected stable scenario. The pilot cache stores shared edges and node features once per scenario in versioned gzip JSON, then reconstructs path inputs and checks exact equality with direct reads before training.
 - No model architecture rewrite during feature ingestion; compare all four fairly with mean and RF.
 - GNNet simulator prediction is distinct from real-network change impact; paired lab experiments required.
 - No extra paid compute or main merge without explicit approval.
