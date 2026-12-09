@@ -105,8 +105,10 @@ def test_scenario_status_and_bandwidth_override(tmp_path):
     assert list(read_scenario_cache(cache)) == records
 
     (size / 'results_2_3_5.tar.gz').write_bytes((size / 'results_2_0_2.tar.gz').read_bytes())
+    nested_small = list(iter_gnnet_records(tmp_path, max_records=1, **options))
     widened = list(iter_gnnet_records(tmp_path, max_records=2, archives_per_stratum=2, **options))
     assert len({row['sample_id'].split(':')[2] for row in widened}) == 2
+    assert nested_small[0] in widened
     assert widened == list(iter_gnnet_records(tmp_path, max_records=2, archives_per_stratum=2, **options))
     with pytest.raises(ValueError, match='cover all sampled strata'):
         list(iter_gnnet_records(tmp_path, max_records=1, archives_per_stratum=2, **options))

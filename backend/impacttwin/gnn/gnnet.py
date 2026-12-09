@@ -6,6 +6,7 @@ The archive is read in-place; result archives are not extracted to disk.
 """
 from __future__ import annotations
 import argparse, json, tarfile
+from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 from random import Random
@@ -199,15 +200,15 @@ def _sample_archives(size_dirs, split_dir, seed, archives_per_stratum):
         setting = size_dir.relative_to(split_dir).parent.as_posix()
         band = size if setting == "." else (0 if size < 100 else 1 if size < 200 else 2)
         strata[setting, band].extend(sorted(size_dir.glob("results_*.tar.gz")))
-    rng = Random(seed)
     selected = defaultdict(list)
     for key in sorted(strata):
         candidates = strata[key]
         if len(candidates) < archives_per_stratum:
             raise ValueError(f"GNNet stratum {key} has only {len(candidates)} archives.")
-        archives = ([rng.choice(candidates)] if archives_per_stratum == 1
-                    else rng.sample(candidates, archives_per_stratum))
-        for archive in archives:
+        ranked = sorted(candidates, key=lambda path: sha256(
+            f"{seed}:{path.relative_to(split_dir).as_posix()}".encode()
+        ).digest())
+        for archive in ranked[:archives_per_stratum]:
             selected[archive.parent].append(archive)
     return selected
 

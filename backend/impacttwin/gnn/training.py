@@ -150,6 +150,25 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
                 losses.append(float((model(x, edge_index) - target).square().cpu()))
         return float(np.mean(losses))
 
+    def score_breakdown(truth, predictions):
+        error = np.asarray(predictions) - np.asarray(truth)
+        breakdown = {"node_count": {}, "setting": {}}
+        if official_split:
+            grouped = {"node_count": {}, "setting": {}}
+            for offset, index in enumerate(score_idx):
+                row = records[int(index)]
+                setting = row["sample_id"].split(":")[1].split("/")[0]
+                grouped["node_count"].setdefault(str(len(row["x"])), []).append(offset)
+                grouped["setting"].setdefault(setting, []).append(offset)
+            for dimension, values in grouped.items():
+                for key, offsets in values.items():
+                    residuals = error[offsets]
+                    breakdown[dimension][key] = {
+                        "records": len(offsets), "mae": float(np.mean(np.abs(residuals))),
+                        "rmse": float(np.sqrt(np.mean(residuals ** 2))),
+                    }
+        return breakdown
+
     for name in MODEL_REGISTRY:
         torch.manual_seed(seed)
         order_rng = np.random.default_rng(seed)
@@ -205,12 +224,15 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "initial_validation_mse": initial_validation_mse,
             "checkpoint_training_mse": partition_mse(model, fit_idx),
             "loss_history": history,
+            "best_epoch": min(history, key=lambda row: row["validation_mse"])["epoch"],
             "mae": float(mean_absolute_error(truth, predictions)),
             "rmse": float(np.sqrt(mean_squared_error(truth, predictions))),
             "r2": float(r2_score(truth, predictions)) if len(truth) > 1 else None,
             "device": str(device), "split": split_description, "score_split": score_split, "seed": seed,
             "warning": "Scores apply only to this target, unit, data provenance and split. Repeat across held-out topologies before making generalisation claims.",
         }
+        if official_split:
+            report["validation_breakdown"] = score_breakdown(truth, predictions)
         torch.save({
             "model_name": name, "state_dict": model.state_dict(),
             "input_dim": next(iter(feature_dims)), "hidden": hidden,
@@ -243,6 +265,8 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         "rmse": float(np.sqrt(mean_squared_error(y_test, mean_prediction))),
         "r2": float(r2_score(y_test, mean_prediction)) if len(y_test) > 1 else None,
     }
+    if official_split:
+        mean_report["validation_breakdown"] = score_breakdown(y_test, mean_prediction)
     reports.append(mean_report)
 
     rf_fit = np.stack([pooled(i) for i in fit_idx])
@@ -257,6 +281,8 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         "r2": float(r2_score(y_test, rf_predictions)) if len(y_test) > 1 else None,
         "features": "mean/max pooled node features; scaler fitted on fit partition only",
     }
+    if official_split:
+        rf_report["validation_breakdown"] = score_breakdown(y_test, rf_predictions)
     joblib.dump({
         "model": forest, "feature_mean": feature_mean.tolist(),
         "feature_std": feature_std.tolist(), "evaluation": rf_report,

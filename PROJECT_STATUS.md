@@ -1,3 +1,58 @@
+# Fixed-benchmark, three-seed GNNet CPU pilot (2026-12-09)
+
+- Reviewed the previous scaling milestone, committed it as `551b50b`, and pushed with `git push origin HEAD:refs/heads/fix/research-validity-and-data-quality`. This pilot is local work on that base.
+- The sampler ranks archives independently within each stratum by SHA-256 of the sampling seed and split-relative archive path. Increasing quota takes a longer prefix of that ranking. The same sampling seed fixes each selected archive's stable scenario and path ordering. An independent rerun of the nine-archive-per-training-size cohort reproduced all 648 records exactly inside the expanded cohort.
+- Fixed train benchmark: seed `20261209`, 28 archives per train size and 12 paths from one stable scenario per archive, for 2,016 paths and 168 scenarios across six sizes and eight distinct graph adjacencies. Fixed validation benchmark: seed `20261211`, four archives per setting/size band and seven paths per scenario, for 252 paths and 36 scenarios across three settings, 22 distinct graph adjacencies, and node counts from 50 to 300. All three manifests matched exactly, including path IDs, feature and label digest for train `5f05221bba857e9ba0ed29bbea9b7f8f1fca4d8d40ff7bd8b7c63cb20a40c966` and validation `a0d9deaec55f420d2d886b5531c5b9e314126778f4cae9f04d2b93616e9e459a`. This rank-based sampler changes the prior pilot's validation cohort; compare only within this benchmark.
+- With `OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`, ran `.\.venv\Scripts\python.exe scripts/train_gnn.py --gnnet-root data --max-records 2016 --paths-per-scenario 12 --validation-paths-per-scenario 7 --train-archives-per-stratum 28 --validation-archives-per-stratum 4 --sampling-seed 20261209 --validation-seed 20261211 --compact-cache-dir <fresh cache dir> --epochs 10 --hidden 8 --seed <41,42,43> --out <models dir>`. The temporary wrapper `$env:TEMP\impacttwin-nested-276b5e45933b4dbdbb84a036c1bf5ee3\pilot.py` ran each seed sequentially with an eight-minute timeout, captured resources and verified record counts. Each run verified exact direct/compact equality before training. All GNNs used CPU with identical training sample, validation sample, epoch order within seed, AdamW and LR 0.001. Training seeds change initialization, dropout and epoch order together; sample seeds and records stay fixed. Mean and Random Forest used the same train and validation inputs and train-only scaler.
+
+| Training seed | Wall s | CPU s | Peak working set bytes | Cache bytes | Models, manifests and reports bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 41 | 216.32 | 207.69 | 836,182,016 | 440,688 | 24,261,459 |
+| 42 | 207.64 | 205.70 | 837,447,680 | 440,688 | 24,261,595 |
+| 43 | 205.88 | 204.08 | 838,230,016 | 440,688 | 24,274,123 |
+
+Validation scores across the three training seeds, mean ± sample SD. MAE and RMSE use GNNet simulator time units. Each GNN is scored at its minimum-validation-MSE checkpoint.
+
+| Model | MAE | RMSE | R² | Best epochs (41, 42, 43) | Frozen train MSE, initial → checkpoint (seed means) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| GraphSAGE | .1582 ± .0526 | .2649 ± .0678 | .4226 ± .2752 | 6, 1, 7 | .1779 → .0100 |
+| ChebNet | .1241 ± .0336 | .2201 ± .0355 | .6114 ± .1246 | 10, 7, 1 | .2213 → .0119 |
+| ResGatedGCN | .1080 ± .0175 | .2087 ± .0051 | .6566 ± .0167 | 5, 4, 10 | .0952 → .0098 |
+| GraphTransformer | .0975 ± .0092 | .2166 ± .0446 | .6196 ± .1446 | 6, 7, 9 | .2805 → .0101 |
+| Mean | .2215 ± .0000 | .3612 ± .0000 | −.0285 ± .0000 | — | — |
+| Random Forest | .1939 ± .0005 | .3466 ± .0004 | .0531 ± .0023 | — | — |
+
+Mean validation MSE by epoch (0 is before fitting). Per-seed curves are in each model report. Aggregate online training and validation curves with sample SD are in the temporary `learning_curves.csv`.
+
+| Epoch | GraphSAGE | ChebNet | ResGatedGCN | GraphTransformer |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | .4559 | 1.1948 | .2107 | .3378 |
+| 1 | .1080 | .0607 | .0775 | .0918 |
+| 2 | .1282 | .1117 | .0925 | .0942 |
+| 3 | .1099 | .1100 | .0945 | .0782 |
+| 4 | .1803 | .1277 | .0746 | .0771 |
+| 5 | .1352 | .0788 | .0608 | .0664 |
+| 6 | .0953 | .0957 | .0763 | .0670 |
+| 7 | .0815 | .0772 | .0632 | .0712 |
+| 8 | .1373 | .0862 | .0711 | .0677 |
+| 9 | .0970 | .0949 | .0650 | .0597 |
+| 10 | .0929 | .0632 | .0653 | .0690 |
+
+Mean validation RMSE ± sample SD by setting and topology size band, with 84 records per group. Exact node-count rows and MAE are in the temporary `validation_breakdown.csv`.
+
+| Model | Setting 1 | Setting 2 | Setting 3 | <100 nodes | 100–199 nodes | 200+ nodes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GraphSAGE | .388 ± .064 | .079 ± .029 | .221 ± .128 | .081 ± .015 | .231 ± .043 | .388 ± .111 |
+| ChebNet | .323 ± .028 | .072 ± .021 | .166 ± .123 | .059 ± .015 | .195 ± .024 | .322 ± .062 |
+| ResGatedGCN | .351 ± .003 | .058 ± .012 | .062 ± .028 | .079 ± .015 | .188 ± .004 | .298 ± .010 |
+| GraphTransformer | .370 ± .080 | .050 ± .003 | .030 ± .007 | .059 ± .005 | .188 ± .034 | .319 ± .072 |
+| Mean | .600 ± .000 | .132 ± .000 | .120 ± .000 | .130 ± .000 | .324 ± .000 | .519 ± .000 |
+| Random Forest | .550 ± .001 | .105 ± .001 | .216 ± .003 | .100 ± .000 | .356 ± .001 | .473 ± .001 |
+
+- GraphSAGE mean online training MSE fell from .0361 at epoch 1 to .0097 at epoch 10. Final validation MSE exceeded each seed's best (.0903 vs .0762, .0795 vs .0369, .1090 vs .1066). Seed 42 showed a pronounced early gap, and the other seeds' optima occurred later. ChebNet varied even on fixed data: best epochs 10, 7 and 1, and setting 3 RMSE .166 ± .123 compared with setting 2 .072 ± .021. The maximum absolute scaled-Laplacian eigenvalue was 1.0000000000000029 across these graphs in float64. All sampled arcs had reverse arcs. This checks the implemented spectral scaling and adjacency support for the cohort; it does not establish the cause of variability.
+- `.\.venv\Scripts\python.exe -m pytest -q` returned 30 passed and one existing Starlette/httpx deprecation warning in 6.32 s. `git diff --check` passed. Temporary `summarize.py` checked exact manifest equality across runs and generated both CSVs. Temporary `verify.py` checked the nested record subset and spectral bounds. No final test labels were opened and no full-scale training ran.
+- Next: keep this validation fingerprint fixed, predefine an epoch/checkpoint policy for all four GNNs, and assess it across additional fixed sampling manifests or a separate calibration cohort. Report scenario-level variation given correlated paths, with particular attention to setting 3 and the largest graphs. The same benchmark chose checkpoints and yielded the metrics above, so these three seeds quantify development-run variation on fixed data rather than final evaluation uncertainty.
+
 # Five-epoch multi-seed CPU scaling pilot (2026-12-09)
 
 - Reviewed and committed the preceding seeded sampling/cache milestone as `b2405c9` and pushed it to `fix/research-validity-and-data-quality`. The scaling work is local on top of that base.
