@@ -1,0 +1,30 @@
+{
+  "base_commit": "e447a1c",
+  "train_archives_per_size": 56,
+  "train_paths_per_scenario": 12,
+  "train_path_cap": 4032,
+  "validation_seed": 20261211,
+  "validation_archives_per_setting_size_band": 4,
+  "validation_paths_per_scenario": 7,
+  "validation_record_sha256": "a0d9deaec55f420d2d886b5531c5b9e314126778f4cae9f04d2b93616e9e459a",
+  "training_order_and_dropout_seed": 20261212,
+  "maximum_epochs": 8,
+  "minimum_epochs": 4,
+  "patience": 3,
+  "minimum_mse_improvement": 0.000001,
+  "checkpoint_rule": "Accept the first epoch and replace it only when validation MSE improves by more than minimum_mse_improvement. Stop at the cap or when minimum_epochs and patience are both satisfied.",
+  "hidden": 8,
+  "learning_rate": 0.001,
+  "optimizer": {"name": "AdamW", "weight_decay": 0.0001, "gradient_norm_clip": 2},
+  "cpu_threads": 1,
+  "wall_timeout_seconds": 600,
+  "repeat_gate_peak_mib": 1536,
+  "repeat_gate_output_mib": 80,
+  "arms": [
+    {"name": "a41", "sampling_seed": 20261209, "initialization_seed": 41},
+    {"name": "b41", "sampling_seed": 20261213, "initialization_seed": 41},
+    {"name": "b42", "sampling_seed": 20261213, "initialization_seed": 42}
+  ],
+  "random_forest": {"trees": 300, "minimum_leaf_samples": 2, "threads": 1, "comparison": "Route-aware and global-only pooling with the same records and forest seed"},
+  "test_records": 0
+}

@@ -215,7 +215,7 @@ def _sample_archives(size_dirs, split_dir, seed, archives_per_stratum):
 
 def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None, capacity_features: bool=False, *,
                        sample_seed: int|None=None, paths_per_scenario: int|None=None,
-                       archives_per_stratum: int=1) -> Iterator[dict]:
+                       archives_per_stratum: int=1, path_manifest=None) -> Iterator[dict]:
     """Yield path-level samples from one GNNet split directory."""
     root=Path(root)
     if split not in SPLITS: raise ValueError(f"Unknown split: {split}")
@@ -228,6 +228,13 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
         raise ValueError("Seeded GNNet sampling requires a positive paths_per_scenario.")
     if archives_per_stratum < 1 or (sample_seed is None and archives_per_stratum != 1):
         raise ValueError("Multiple archives per stratum require seeded sampling and a positive archive count.")
+    expected = None
+    if path_manifest is not None:
+        if split != "train" or sample_seed is not None:
+            raise ValueError("A GNNet path manifest selects official train paths independently of seeded archive sampling.")
+        expected = sum(len(indices) for scenarios in path_manifest.values() for _, indices in scenarios.values())
+        if not expected or (max_records is not None and expected > max_records):
+            raise ValueError("GNNet path manifest is empty or exceeds max_records.")
     selections = None if sample_seed is None else _sample_archives(size_dirs, split_dir, sample_seed, archives_per_stratum)
     if selections is not None and max_records is not None:
         quota = sum(map(len, selections.values())) * paths_per_scenario
@@ -238,20 +245,34 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
         if not graphs_dir.is_dir() or not routes_dir.is_dir(): continue
         graph_cache={}
         archives = sorted(size_dir.glob("results_*.tar.gz")) if selections is None else selections.get(size_dir, ())
+        if path_manifest is not None:
+            archives = [path for path in archives if path.relative_to(split_dir).as_posix() in path_manifest]
         for archive in archives:
             try:
-                with tarfile.open(archive,"r:gz") as tf:
-                    names=_read_member(tf,"input_files.txt")
-                    traffic=_read_member(tf,"traffic.txt")
-                    statuses=_read_member(tf,"stability.txt")
-                    results=None if split=="test" else _read_member(tf,"simulationResults.txt")
+                if path_manifest is None:
+                    with tarfile.open(archive,"r:gz") as tf:
+                        names=_read_member(tf,"input_files.txt")
+                        traffic=_read_member(tf,"traffic.txt")
+                        statuses=_read_member(tf,"stability.txt")
+                        results=None if split=="test" else _read_member(tf,"simulationResults.txt")
+                else:
+                    from .gnnet_audit import _archive_members
+                    members = _archive_members(archive)
+                    names, statuses, traffic, results = (members[key] for key in (
+                        "input_files.txt", "stability.txt", "traffic.txt", "simulationResults.txt"
+                    ))
             except (tarfile.TarError, OSError, ValueError) as exc:
                 raise ValueError(f"Failed reading GNNet archive {archive}: {exc}") from exc
             count=len(names)
             if len(traffic)!=count or len(statuses)!=count or (results is not None and len(results)!=count):
                 raise ValueError(f"Scenario count mismatch in {archive}")
             rng = None
-            if selections is None:
+            if path_manifest is not None:
+                selected_rows = path_manifest[archive.relative_to(split_dir).as_posix()]
+                if any(not 0 <= index < count for index in selected_rows):
+                    raise ValueError(f"GNNet manifest scenario index outside {archive}")
+                scenario_indices = sorted(selected_rows)
+            elif selections is None:
                 scenario_indices = range(count)
             else:
                 rng = Random(f"{sample_seed}:{split}:{archive.relative_to(split_dir).as_posix()}")
@@ -263,6 +284,8 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                 parts=names[row_i].strip().split(";")
                 if len(parts) not in (3, 4): raise ValueError(f"Invalid scenario reference in {archive}: {names[row_i]}")
                 sim_id, graph_name, route_name=(p.strip() for p in parts[:3])
+                if path_manifest is not None and sim_id != selected_rows[row_i][0]:
+                    raise ValueError(f"GNNet manifest scenario ID changed in {archive}, row {row_i}")
                 status_fields = statuses[row_i].split(";")
                 if len(status_fields) < 3 or not status_fields[2].strip():
                     raise ValueError(f"Invalid stability record in {archive}, scenario {sim_id}")
@@ -293,7 +316,11 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                         if not g.is_directed(): edges.append([int(v),int(u)])
                 edge_index=np.asarray(edges,dtype=np.int64).T.tolist() if edges else [[],[]]
                 indices = range(npaths)
-                if rng is not None:
+                if path_manifest is not None:
+                    indices = selected_rows[row_i][1]
+                    if len(set(indices)) != len(indices) or any(not 0 <= index < npaths for index in indices):
+                        raise ValueError(f"Invalid GNNet manifest indices in {archive}, scenario {sim_id}")
+                elif rng is not None:
                     indices = rng.sample(indices, len(indices))
                 scenario_emitted = 0
                 for idx in indices:
@@ -323,11 +350,15 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                     }
                     emitted+=1
                     scenario_emitted += 1
-                    if max_records is not None and emitted>=max_records: return
+                    if path_manifest is None and max_records is not None and emitted>=max_records: return
                     if rng is not None and scenario_emitted >= paths_per_scenario:
                         break
                 if rng is not None and scenario_emitted < paths_per_scenario:
                     raise ValueError(f"{archive}, scenario {sim_id}: only {scenario_emitted} eligible paths")
+                if path_manifest is not None and scenario_emitted != len(indices):
+                    raise ValueError(f"Ineligible GNNet manifest path in {archive}, scenario {sim_id}")
+    if expected is not None and emitted != expected:
+        raise ValueError(f"GNNet manifest requested {expected} paths but found {emitted}")
 
 def convert_to_jsonl(root: str|Path, split: str, output: str|Path, max_records: int|None=None, capacity_features: bool=False) -> int:
     output=Path(output); output.parent.mkdir(parents=True,exist_ok=True); count=0

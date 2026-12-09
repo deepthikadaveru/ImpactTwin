@@ -1,6 +1,8 @@
 # Lab setup (WSL2/Linux)
 Use only the isolated lab. Docker socket access is powerful.
 
+See [the deployment readiness assessment](LAB_READINESS.md) for the latest runtime and startup-configuration checks before using this setup.
+
 Build image:
 ```bash
 docker build -t impacttwin/frr:1.0 lab/frr

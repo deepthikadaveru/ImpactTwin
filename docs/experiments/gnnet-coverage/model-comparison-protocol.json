@@ -1,0 +1,29 @@
+{
+  "purpose": "Paired bounded sampling-method comparison; no production training budget selected",
+  "training_selection": "docs/experiments/gnnet-coverage/sampling-manifest.json.gz",
+  "train_archives_per_size": 1,
+  "train_paths_per_scenario": 12,
+  "train_path_cap": 648,
+  "validation_seed": 20261211,
+  "validation_archives_per_setting_size_band": 4,
+  "validation_paths_per_scenario": 7,
+  "validation_record_sha256": "a0d9deaec55f420d2d886b5531c5b9e314126778f4cae9f04d2b93616e9e459a",
+  "training_order_and_dropout_seed": 20261212,
+  "maximum_epochs": 4,
+  "minimum_epochs": 4,
+  "patience": 3,
+  "minimum_mse_improvement": 0.000001,
+  "hidden": 8,
+  "learning_rate": 0.001,
+  "cpu_threads": 1,
+  "wall_timeout_seconds": 320,
+  "arms": [
+    {"name": "s09-random", "sampling_seed": 20261209, "initialization_seed": 41, "sampling_method": "random_paths"},
+    {"name": "s09-seeded", "sampling_seed": 20261209, "initialization_seed": 41, "sampling_method": "seeded"},
+    {"name": "s09-coverage", "sampling_seed": 20261209, "initialization_seed": 41, "sampling_method": "coverage"},
+    {"name": "s13-random", "sampling_seed": 20261213, "initialization_seed": 41, "sampling_method": "random_paths"},
+    {"name": "s13-seeded", "sampling_seed": 20261213, "initialization_seed": 41, "sampling_method": "seeded"},
+    {"name": "s13-coverage", "sampling_seed": 20261213, "initialization_seed": 41, "sampling_method": "coverage"}
+  ],
+  "test_records": 0
+}

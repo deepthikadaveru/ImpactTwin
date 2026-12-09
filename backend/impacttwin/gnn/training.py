@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import random
+from bisect import bisect_right
 from pathlib import Path
+from time import perf_counter_ns
 
 import joblib
 import numpy as np
@@ -13,6 +15,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupShuffleSplit
 
 from .models import MODEL_REGISTRY, build_model
+from .gnnet_audit import LOAD_BANDS
 
 
 def load_jsonl(path):
@@ -72,10 +75,47 @@ def _tensors(record, device):
     )
 
 
-def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3, *, validation_records=None):
+def _pooled_features(record, route_aware=False):
+    features = record["x"]
+    pooled = [features.mean(axis=0), features.max(axis=0)]
+    if route_aware:
+        route_features = features[record["route"]]
+        source, destination = np.asarray(record["edge_index"], dtype=np.int64)
+        edge_differences = (np.abs(features[source] - features[destination]).mean(axis=0)
+                            if len(source) else np.zeros(features.shape[1], dtype=features.dtype))
+        pooled.extend((features[record["source"]], features[record["destination"]],
+                       route_features.mean(axis=0), route_features.max(axis=0), edge_differences,
+                       np.asarray([len(features), len(source)], dtype=features.dtype)))
+    return np.concatenate(pooled)
+
+
+def _inference_latency(predict, inputs, synchronize=None):
+    for row in inputs[:8]:
+        predict(row)
+    if synchronize:
+        synchronize()
+    elapsed = []
+    for row in inputs:
+        start = perf_counter_ns()
+        predict(row)
+        if synchronize:
+            synchronize()
+        elapsed.append((perf_counter_ns() - start) / 1_000_000)
+    p50, p95 = np.percentile(elapsed, [50, 95])
+    return {"records": len(elapsed), "p50_ms": float(p50), "p95_ms": float(p95),
+            "scope": "warmed single-path prediction with model inputs prepared"}
+
+
+def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3, *,
+                   validation_records=None, order_seed=None, patience=12, min_epochs=1, min_delta=1e-8,
+                   route_aware_rf=False):
     if epochs < 1 or hidden < 1 or lr <= 0:
         raise ValueError("epochs and hidden must be positive; lr must be greater than zero.")
     official_split = validation_records is not None
+    if patience < 1 or not 1 <= min_epochs <= epochs or not np.isfinite(min_delta) or min_delta < 0:
+        raise ValueError("Early stopping requires positive patience, 1 <= min_epochs <= epochs and finite nonnegative min_delta.")
+    if route_aware_rf and not official_split:
+        raise ValueError("Route-aware Random Forest requires GNNet records.")
     if official_split:
         if not records or not validation_records:
             raise ValueError("GNNet requires non-empty train and validation partitions.")
@@ -135,6 +175,12 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
     ]
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    tensors = [_tensors(row, device) for row in normalized] if official_split else None
+
+    def model_input(index):
+        index = int(index)
+        return _tensors(normalized[index], device) if tensors is None else tensors[index]
+
     output = Path(out_dir)
     output.mkdir(parents=True, exist_ok=True)
     reports = []
@@ -146,45 +192,69 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         losses = []
         with torch.no_grad():
             for index in partition:
-                x, edge_index, target = _tensors(normalized[int(index)], device)
+                x, edge_index, target = model_input(index)
                 losses.append(float((model(x, edge_index) - target).square().cpu()))
         return float(np.mean(losses))
 
     def score_breakdown(truth, predictions):
         error = np.asarray(predictions) - np.asarray(truth)
-        breakdown = {"node_count": {}, "setting": {}}
+        breakdown = {"node_count": {}, "setting": {}, "scenario": {}}
         if official_split:
-            grouped = {"node_count": {}, "setting": {}}
+            breakdown.update({"path_hops": {}, "offered_load_band": {}})
+            grouped = {key: {} for key in breakdown}
             for offset, index in enumerate(score_idx):
                 row = records[int(index)]
                 setting = row["sample_id"].split(":")[1].split("/")[0]
                 grouped["node_count"].setdefault(str(len(row["x"])), []).append(offset)
                 grouped["setting"].setdefault(setting, []).append(offset)
+                grouped["scenario"].setdefault(row["sample_id"].rsplit(":", 2)[0], []).append(offset)
+                if "route" in row:
+                    grouped["path_hops"].setdefault(str(len(row["route"]) - 1), []).append(offset)
+                if len(row["x"][0]) >= 18:
+                    band = bisect_right(LOAD_BANDS, row["x"][0][16])
+                    grouped["offered_load_band"].setdefault(str(band), []).append(offset)
             for dimension, values in grouped.items():
                 for key, offsets in values.items():
                     residuals = error[offsets]
                     breakdown[dimension][key] = {
                         "records": len(offsets), "mae": float(np.mean(np.abs(residuals))),
                         "rmse": float(np.sqrt(np.mean(residuals ** 2))),
+                        "p95_abs_error": float(np.percentile(np.abs(residuals), 95)),
+                        "scenarios": len({records[int(score_idx[i])]["sample_id"].rsplit(":", 2)[0] for i in offsets}),
                     }
         return breakdown
 
+    def validation_details(truth, predictions):
+        absolute = np.abs(np.asarray(predictions) - np.asarray(truth))
+        groups = score_breakdown(truth, predictions)
+        worst = {}
+        for dimension, slices in groups.items():
+            supported = {key: value for key, value in slices.items()
+                         if dimension == "scenario" or value["scenarios"] >= 3}
+            if supported:
+                key = max(supported, key=lambda name: supported[name]["mae"])
+                worst[dimension] = {"group": key, **supported[key]}
+        return {"validation_breakdown": groups, "worst_validation_groups": worst,
+                "p95_abs_error": float(np.percentile(absolute, 95)), "max_abs_error": float(absolute.max())}
+
     for name in MODEL_REGISTRY:
         torch.manual_seed(seed)
-        order_rng = np.random.default_rng(seed)
+        order_rng = np.random.default_rng(seed if order_seed is None else order_seed)
         model = build_model(name, next(iter(feature_dims)), hidden).to(device)
+        if order_seed is not None:
+            torch.manual_seed(order_seed)
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
         initial_training_mse = partition_mse(model, fit_idx)
         initial_validation_mse = partition_mse(model, val_idx)
         history = []
-        best_loss, best_state, stale, patience = float("inf"), None, 0, 12
+        best_loss, best_state, stale, best_epoch = float("inf"), None, 0, 0
         for epoch in range(epochs):
             model.train()
             order = fit_idx.copy()
             order_rng.shuffle(order)
             training_losses = []
             for index in order:
-                x, edge_index, target = _tensors(normalized[int(index)], device)
+                x, edge_index, target = model_input(index)
                 optimizer.zero_grad(set_to_none=True)
                 loss = (model(x, edge_index) - target).square()
                 training_losses.append(float(loss.detach().cpu()))
@@ -194,13 +264,14 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             validation_loss = partition_mse(model, val_idx)
             history.append({"epoch": epoch + 1, "online_training_mse": float(np.mean(training_losses)),
                             "validation_mse": validation_loss})
-            if validation_loss < best_loss - 1e-8:
+            if validation_loss < best_loss - min_delta:
                 best_loss = validation_loss
                 best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+                best_epoch = epoch + 1
                 stale = 0
             else:
                 stale += 1
-            if stale >= patience:
+            if epoch + 1 >= min_epochs and stale >= patience:
                 break
         if best_state is None:
             raise RuntimeError(f"{name} did not produce a validation checkpoint.")
@@ -209,7 +280,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         truth, predictions = [], []
         with torch.no_grad():
             for index in score_idx:
-                x, edge_index, target = _tensors(normalized[int(index)], device)
+                x, edge_index, target = model_input(index)
                 truth.append(float(target.cpu()))
                 predictions.append(float(model(x, edge_index).cpu()))
         report = {
@@ -224,7 +295,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "initial_validation_mse": initial_validation_mse,
             "checkpoint_training_mse": partition_mse(model, fit_idx),
             "loss_history": history,
-            "best_epoch": min(history, key=lambda row: row["validation_mse"])["epoch"],
+            "best_epoch": best_epoch,
             "mae": float(mean_absolute_error(truth, predictions)),
             "rmse": float(np.sqrt(mean_squared_error(truth, predictions))),
             "r2": float(r2_score(truth, predictions)) if len(truth) > 1 else None,
@@ -232,7 +303,12 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "warning": "Scores apply only to this target, unit, data provenance and split. Repeat across held-out topologies before making generalisation claims.",
         }
         if official_split:
-            report["validation_breakdown"] = score_breakdown(truth, predictions)
+            report.update(validation_details(truth, predictions))
+            with torch.inference_mode():
+                report["inference"] = _inference_latency(
+                    lambda row: model(row[0], row[1]), [model_input(i) for i in score_idx],
+                    torch.cuda.synchronize if device.type == "cuda" else None,
+                )
         torch.save({
             "model_name": name, "state_dict": model.state_dict(),
             "input_dim": next(iter(feature_dims)), "hidden": hidden,
@@ -243,10 +319,6 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         reports.append(report)
 
     # Both baselines use the GNN fit and scoring partitions.
-    def pooled(index):
-        node_features = normalized[int(index)]["x"]
-        return np.concatenate((node_features.mean(axis=0), node_features.max(axis=0)))
-
     y_fit = np.asarray([normalized[int(i)]["target"] for i in fit_idx], dtype=float)
     y_test = np.asarray([normalized[int(i)]["target"] for i in score_idx], dtype=float)
     common = {
@@ -266,12 +338,16 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         "r2": float(r2_score(y_test, mean_prediction)) if len(y_test) > 1 else None,
     }
     if official_split:
-        mean_report["validation_breakdown"] = score_breakdown(y_test, mean_prediction)
+        mean_report.update(validation_details(y_test, mean_prediction))
+        constant = float(mean_prediction[0])
+        mean_report["inference"] = _inference_latency(lambda _: constant, y_test)
     reports.append(mean_report)
 
-    rf_fit = np.stack([pooled(i) for i in fit_idx])
-    rf_test = np.stack([pooled(i) for i in score_idx])
-    forest = RandomForestRegressor(n_estimators=300, min_samples_leaf=2, random_state=seed, n_jobs=-1)
+    rf_fit = np.stack([_pooled_features(normalized[int(i)], route_aware_rf) for i in fit_idx])
+    rf_test = np.stack([_pooled_features(normalized[int(i)], route_aware_rf) for i in score_idx])
+    forest = RandomForestRegressor(n_estimators=300, min_samples_leaf=2,
+                                   random_state=seed if order_seed is None else order_seed,
+                                   n_jobs=1 if official_split else -1)
     forest.fit(rf_fit, y_fit)
     rf_predictions = forest.predict(rf_test)
     rf_report = {
@@ -279,10 +355,23 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         "mae": float(mean_absolute_error(y_test, rf_predictions)),
         "rmse": float(np.sqrt(mean_squared_error(y_test, rf_predictions))),
         "r2": float(r2_score(y_test, rf_predictions)) if len(y_test) > 1 else None,
-        "features": "mean/max pooled node features; scaler fitted on fit partition only",
+        "features": ("global and route mean/max, endpoint vectors, adjacency endpoint differences and graph counts"
+                     if route_aware_rf else "mean/max pooled node features") + "; train-only scaler",
+        "feature_count": int(rf_fit.shape[1]),
     }
     if official_split:
-        rf_report["validation_breakdown"] = score_breakdown(y_test, rf_predictions)
+        rf_report.update(validation_details(y_test, rf_predictions))
+        rf_report["inference"] = _inference_latency(lambda row: forest.predict(row[None, :]), rf_test)
+    if route_aware_rf:
+        reference = RandomForestRegressor(n_estimators=300, min_samples_leaf=2,
+                                          random_state=forest.random_state, n_jobs=1)
+        reference.fit(np.stack([_pooled_features(normalized[int(i)]) for i in fit_idx]), y_fit)
+        reference_scores = reference.predict(np.stack([_pooled_features(normalized[int(i)]) for i in score_idx]))
+        rf_report["pooled_only_reference"] = {
+            "feature_count": 2 * next(iter(feature_dims)),
+            "mae": float(mean_absolute_error(y_test, reference_scores)),
+            "rmse": float(np.sqrt(mean_squared_error(y_test, reference_scores))),
+        }
     joblib.dump({
         "model": forest, "feature_mean": feature_mean.tolist(),
         "feature_std": feature_std.tolist(), "evaluation": rf_report,
@@ -298,6 +387,10 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "Compare all GNNs with MeanRegressor and RandomForestRegressor on identical held-out topology groups; select using held-out MAE/RMSE and calibration."
         ),
         "data_count": len(records), "target": target_name, "target_unit": target_unit, "split_seed": seed,
+        "protocol": {"initialization_seed": seed, "order_and_dropout_seed": order_seed, "max_epochs": epochs,
+                     "min_epochs": min_epochs, "patience": patience, "min_delta": min_delta,
+                     "checkpoint_metric": "validation_mse", "hidden": hidden, "learning_rate": lr,
+                     "route_aware_rf": route_aware_rf},
     }
     (output / "model_comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
     return sorted(reports, key=lambda row: row["mae"])

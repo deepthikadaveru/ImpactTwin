@@ -1,4 +1,5 @@
 import tarfile
+import runpy
 import pytest
 import numpy as np
 from impacttwin.gnn.gnnet import _scenario_load, _capacity_features
@@ -6,6 +7,7 @@ from pathlib import Path
 import networkx as nx
 from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl, _read_route_file, _traffic_values, _parse_gml
 from impacttwin.gnn.gnnet_cache import read_scenario_cache, write_scenario_cache
+from impacttwin.gnn.gnnet_audit import _traffic_audit, iter_archive
 
 def test_streams_gnnet_archive_without_extracting(tmp_path):
     root=tmp_path/'data'; split=root/'gnnet-ch21-dataset-train'; size=split/'3'
@@ -82,7 +84,8 @@ def test_scenario_status_and_bandwidth_override(tmp_path):
         'stability.txt': '1;0.1;FAILED;\n1;0.0009;OK;\n1;0.0009;OK;\n',
         'traffic.txt': traffic * 3,
         'simulationResults.txt': ''.join(
-            f'10,0,2|0,0,0,-1;1,1,0,{delay};0,0,0,-1;0,0,0,-1\n'
+            f'10,0,2|0,0,0,-1,0,0,0,0,0,0,0;1,1,0,{delay},0,0,0,0,0,0,0;'
+            '0,0,0,-1,0,0,0,0,0,0,0;0,0,0,-1,0,0,0,0,0,0,0\n'
             for delay in (9, 2, 3)
         ),
     }
@@ -95,6 +98,18 @@ def test_scenario_status_and_bandwidth_override(tmp_path):
     records = list(iter_gnnet_records(tmp_path, capacity_features=True))
     assert [(row['sample_id'].split(':')[3], row['target']) for row in records] == [('1', 2), ('2', 3)]
     np.testing.assert_allclose([row['x'][0][15:17] for row in records], [[50, 0.8], [100, 0.4]])
+    audit = list(iter_archive(size / 'results_2_0_2.tar.gz', size.parent))
+    assert audit[0][0]['status'] == 'FAILED' and audit[0][1] is None
+    for (metadata, paths), row in zip(audit[1:], records, strict=True):
+        assert metadata['eligible'] == 1
+        assert paths['index'].tolist() == [1]
+        assert paths['delay'].tolist() == [row['target']]
+        np.testing.assert_allclose([paths['bottleneck'][0], paths['load_ratio'][0]], row['x'][0][15:17])
+    manifest = {'2/results_2_0_2.tar.gz': {2: ('2', [1])}}
+    assert list(iter_gnnet_records(tmp_path, max_records=1, capacity_features=True,
+                                  path_manifest=manifest)) == records[1:]
+    with pytest.raises(ValueError, match='Ineligible GNNet manifest path'):
+        list(iter_gnnet_records(tmp_path, path_manifest={'2/results_2_0_2.tar.gz': {2: ('2', [0])}}))
 
     options = dict(capacity_features=True, sample_seed=20261209, paths_per_scenario=1)
     sampled = list(iter_gnnet_records(tmp_path, max_records=1, **options))
@@ -123,6 +138,31 @@ def test_route_index_ignores_line_order(tmp_path):
 def test_invalid_matrix_size():
     with pytest.raises(ValueError,match='Expected 9 matrix entries'):
         _traffic_values('100|-1,0,-1,0,0',9)
+
+
+def test_audit_traffic_matches_reference_for_adjacent_inactive_and_variable_distributions():
+    inactive = '-1,0,-1,0,0'
+    for entry in ('0,20,0.02,10,2,1000,300,1700,0', '1,60,0.06,2,1000,300,1700,0'):
+        line = f'100|{inactive};{inactive};{entry};{inactive}'
+        intensity, rate, packet, arrival, packet_distribution = _traffic_audit(line, 4)
+        assert intensity == 100
+        np.testing.assert_array_equal(np.column_stack((rate, packet)), _traffic_values(line, 4))
+        assert arrival.tolist() == [-1, -1, int(entry[0]), -1]
+        assert packet_distribution.tolist() == [-1, -1, 2, -1]
+
+
+def test_coverage_order_does_not_duplicate_routes_in_the_same_joint_cell():
+    script = Path(__file__).resolve().parents[2] / 'scripts' / 'sample_gnnet_coverage.py'
+    coverage_order = runpy.run_path(str(script))['coverage_order']
+    rows = [
+        {'id': str(i), 'structure': 's1', 'routing': f'r{i}', 'intensity': 10,
+         'mean_hops': 4, 'min_capacity': 100, 'max_load_ratio': 0.9}
+        for i in range(4)
+    ]
+    cuts = {'intensity': [], 'mean_hops': [], 'min_capacity': []}
+    order = list(coverage_order(rows, 1, cuts))
+    assert sorted(row['id'] for row in order) == ['0', '1', '2', '3']
+    assert order == list(coverage_order(rows, 1, cuts))
 
 
 @pytest.mark.parametrize('entry', [
