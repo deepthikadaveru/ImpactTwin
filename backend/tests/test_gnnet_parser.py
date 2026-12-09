@@ -19,7 +19,7 @@ def test_streams_gnnet_archive_without_extracting(tmp_path):
     metrics=[]
     for i in range(9): metrics.append('1,1,0,%.2f,0,0,0,0,0,0,0' % (i+1))
     (inner/'simulationResults.txt').write_text('10,0,2|'+ ';'.join(metrics)+'\n',encoding='utf-8')
-    (inner/'stability.txt').write_text('1;OK\n',encoding='utf-8')
+    (inner/'stability.txt').write_text('1;0.0009;OK;\n',encoding='utf-8')
     (inner/'linkUsage.txt').write_text('-1\n',encoding='utf-8')
     with tarfile.open(size/'results_3_0_0.tar.gz','w:gz') as tf:
         for name in ['input_files.txt','traffic.txt','simulationResults.txt','stability.txt','linkUsage.txt']:
@@ -64,6 +64,38 @@ def test_directed_gml_preserved(tmp_path):
     assert not parsed.has_edge(1,0)
 
 
+def test_scenario_status_and_bandwidth_override(tmp_path):
+    size = tmp_path / 'gnnet-ch21-dataset-train' / '2'
+    for folder in ('graphs', 'routings', 'links_bw'):
+        (size / folder).mkdir(parents=True)
+    graph = nx.MultiDiGraph()
+    graph.add_edge(0, 1, bandwidth=100)
+    nx.write_gml(graph, size / 'graphs' / 'graph.txt')
+    (size / 'routings' / 'route.txt').write_text('0;1\n')
+    (size / 'links_bw' / 'override.txt').write_text('0;1;50\n')
+
+    inactive = '-1,0,-1,0,0'
+    traffic = f'100|{inactive};0,40,0.04,10,2,1000,300,1700,0;{inactive};{inactive}\n'
+    members = {
+        'input_files.txt': '0;graph.txt;route.txt\n1;graph.txt;route.txt;override.txt\n2;graph.txt;route.txt\n',
+        'stability.txt': '1;0.1;FAILED;\n1;0.0009;OK;\n1;0.0009;OK;\n',
+        'traffic.txt': traffic * 3,
+        'simulationResults.txt': ''.join(
+            f'10,0,2|0,0,0,-1;1,1,0,{delay};0,0,0,-1;0,0,0,-1\n'
+            for delay in (9, 2, 3)
+        ),
+    }
+    with tarfile.open(size / 'results_2_0_2.tar.gz', 'w:gz') as archive:
+        for name, content in members.items():
+            path = tmp_path / name
+            path.write_text(content, encoding='utf-8')
+            archive.add(path, arcname=name)
+
+    records = list(iter_gnnet_records(tmp_path, capacity_features=True))
+    assert [(row['sample_id'].split(':')[3], row['target']) for row in records] == [('1', 2), ('2', 3)]
+    np.testing.assert_allclose([row['x'][0][15:17] for row in records], [[50, 0.8], [100, 0.4]])
+
+
 def test_route_index_ignores_line_order(tmp_path):
     path=tmp_path/'routes.txt'
     path.write_text('2;1;0\n0;1;2\n')
@@ -73,6 +105,27 @@ def test_route_index_ignores_line_order(tmp_path):
 def test_invalid_matrix_size():
     with pytest.raises(ValueError,match='Expected 9 matrix entries'):
         _traffic_values('100|-1,0,-1,0,0',9)
+
+
+@pytest.mark.parametrize('entry', [
+    '0,bad,2,0,2,1000,300,1700,0',
+    '0,1,2,0,2',
+    '0,1,2,0,2,nan,300,1700,0',
+    '0,inf,2,0,2,1000,300,1700,0',
+    '0,1,2,0,2,0,300,1700,0',
+    '9,1,2,0,2,1000,300,1700,0',
+    '0,1,2,0,9,1000,300,1700,0',
+    '0,1,2,0,2,1000,300,1700,0:0,1,2,0,2,1000,300,1700,0',
+])
+def test_malformed_active_traffic_raises(entry):
+    with pytest.raises(ValueError, match='Invalid traffic matrix entry 1'):
+        _traffic_values(f'100|-1,0,-1,0,0;{entry}', 2)
+
+
+def test_packet_size_follows_time_distribution_parameters():
+    assert _traffic_values('100|-1,0,-1,0,0;1,60,0.06,2,1000,300,1700,0', 2) == [
+        (0.0, 0.0), (60.0, 1000.0),
+    ]
 
 
 def test_capacity_features_shared_link():

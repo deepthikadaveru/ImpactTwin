@@ -1,10 +1,14 @@
 # Decision log
 - One implementation owner: local Codex; browser ChatGPT reviews pushed state. Same feature branch, no concurrent edits or extra PRs. Handover documentation is the shared context, not automatic chat synchronization.
 - Preserve GNNet official partitions; test labels never train or tune. Existing grouped split code is not yet official-split implementation.
+- The capped GNNet pilot uses official train for fit and normalization and official validation for checkpoint selection and pilot scoring. Keep labelled test unopened for the pilot. Generic JSONL continues to use its topology-group split.
 - Use explicit route endpoint keys rather than indexing route lines as n²; preserve graph direction and reject malformed alignment.
 - Basic eight features retained; optional capacity mode adds ten: incoming/outgoing degree, capacity, offered load, max outgoing ratio, bottleneck capacity, max path ratio, route position. Calculate scenario load once. EqLambda/capacity compatibility is a hypothesis requiring independent reader verification before scientific claims.
 - Avoid arbitrary allocation of traffic to parallel links; fail explicitly until routing semantics verified.
+- Read configured mean packet size at the offset defined by the time distribution. Preserve GNNet's inactive sentinel and reject invalid equivalent lambda or mean packet size and unsupported multiple-flow paths explicitly. Silently dropping a malformed active flow would also bias shared-link load features.
+- Match DataNet's scenario selection by excluding non-OK stability rows while preserving archive row alignment. Apply optional bandwidth overrides to a scenario-local graph so the cached base topology remains valid for later scenarios.
 - Raw data immutable; avoid full path-level JSONL. 2 GiB cache is a proposed budget, not measured requirement. Benchmark before selecting format.
+- Pilot compact per-scenario storage for repeated training reads. In the bounded train and validation benchmark it reproduced direct-read inputs exactly and had the shortest measured read times. Keep direct archive reads as the reference and defer a production cache format and size policy until the split-aware loader is verified.
 - No model architecture rewrite during feature ingestion; compare all four fairly with mean and RF.
 - GNNet simulator prediction is distinct from real-network change impact; paired lab experiments required.
 - No extra paid compute or main merge without explicit approval.

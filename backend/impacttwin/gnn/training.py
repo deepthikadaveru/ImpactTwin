@@ -72,17 +72,29 @@ def _tensors(record, device):
     )
 
 
-def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3):
+def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3, *, validation_records=None):
     if epochs < 1 or hidden < 1 or lr <= 0:
         raise ValueError("epochs and hidden must be positive; lr must be greater than zero.")
-    if len(records) < 4:
+    official_split = validation_records is not None
+    if official_split:
+        if not records or not validation_records:
+            raise ValueError("GNNet requires non-empty train and validation partitions.")
+        if any(row.get("split") != "train" for row in records) or any(
+            row.get("split") != "validation" for row in validation_records
+        ):
+            raise ValueError("GNNet pilot accepts only official train and validation records.")
+        fit_size = len(records)
+        records = [*records, *validation_records]
+        if len({(row["target_name"], row["target_unit"]) for row in records}) != 1:
+            raise ValueError("GNNet train and validation targets must share a name and unit.")
+    elif len(records) < 4:
         raise ValueError("Need at least four graph records for evaluation.")
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
     groups = np.asarray([str(row.get("topology_id", "")).strip() for row in records])
-    if np.any(groups == "") or len(np.unique(groups)) < 3:
+    if np.any(groups == "") or (not official_split and len(np.unique(groups)) < 3):
         raise ValueError("Need at least three non-empty topology_id groups for disjoint fit, validation and test sets.")
     feature_dims = {np.asarray(row["x"]).shape[1] for row in records}
     if len(feature_dims) != 1:
@@ -90,19 +102,28 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
 
     # Split before preprocessing. No held-out topology contributes to scaler statistics.
     indices = np.arange(len(records))
-    train_val_idx, test_idx = next(
-        GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed).split(indices, groups=groups)
-    )
-    if len(np.unique(groups[train_val_idx])) < 2:
-        raise ValueError("Training partition needs at least two topology groups for validation.")
-    fit_rel, val_rel = next(
-        GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed + 1).split(
-            train_val_idx, groups=groups[train_val_idx]
+    if official_split:
+        fit_idx, val_idx = indices[:fit_size], indices[fit_size:]
+        test_idx = indices[:0]
+        score_idx = val_idx
+        split_description = "official GNNet train and validation"
+    else:
+        train_val_idx, test_idx = next(
+            GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed).split(indices, groups=groups)
         )
-    )
-    fit_idx, val_idx = train_val_idx[fit_rel], train_val_idx[val_rel]
-    if not len(fit_idx) or not len(val_idx) or not len(test_idx):
-        raise ValueError("Topology split produced an empty partition; add more topology groups.")
+        if len(np.unique(groups[train_val_idx])) < 2:
+            raise ValueError("Training partition needs at least two topology groups for validation.")
+        fit_rel, val_rel = next(
+            GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed + 1).split(
+                train_val_idx, groups=groups[train_val_idx]
+            )
+        )
+        fit_idx, val_idx = train_val_idx[fit_rel], train_val_idx[val_rel]
+        if not len(fit_idx) or not len(val_idx) or not len(test_idx):
+            raise ValueError("Topology split produced an empty partition; add more topology groups.")
+        score_idx = test_idx
+        split_description = "disjoint GroupShuffleSplit by topology_id"
+    score_split = "validation" if official_split else "test"
 
     fit_nodes = np.concatenate([np.asarray(records[int(i)]["x"], dtype=np.float32) for i in fit_idx], axis=0)
     feature_mean = fit_nodes.mean(axis=0)
@@ -157,7 +178,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         model.eval()
         truth, predictions = [], []
         with torch.no_grad():
-            for index in test_idx:
+            for index in score_idx:
                 x, edge_index, target = _tensors(normalized[int(index)], device)
                 truth.append(float(target.cpu()))
                 predictions.append(float(model(x, edge_index).cpu()))
@@ -172,7 +193,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "mae": float(mean_absolute_error(truth, predictions)),
             "rmse": float(np.sqrt(mean_squared_error(truth, predictions))),
             "r2": float(r2_score(truth, predictions)) if len(truth) > 1 else None,
-            "device": str(device), "split": "disjoint GroupShuffleSplit by topology_id", "seed": seed,
+            "device": str(device), "split": split_description, "score_split": score_split, "seed": seed,
             "warning": "Scores apply only to this target, unit, data provenance and split. Repeat across held-out topologies before making generalisation claims.",
         }
         torch.save({
@@ -184,20 +205,21 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         (output / f"{name.lower()}_metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         reports.append(report)
 
-    # Mean and RF baselines use exactly the same fit/test topology groups.
+    # Both baselines use the GNN fit and scoring partitions.
     def pooled(index):
         node_features = normalized[int(index)]["x"]
         return np.concatenate((node_features.mean(axis=0), node_features.max(axis=0)))
 
     y_fit = np.asarray([normalized[int(i)]["target"] for i in fit_idx], dtype=float)
-    y_test = np.asarray([normalized[int(i)]["target"] for i in test_idx], dtype=float)
+    y_test = np.asarray([normalized[int(i)]["target"] for i in score_idx], dtype=float)
     common = {
         "target": target_name, "target_unit": target_unit, "records": len(records),
         "fit_records": len(fit_idx), "validation_records": len(val_idx), "test_records": len(test_idx),
         "fit_topology_groups": len(set(groups[fit_idx])),
         "validation_topology_groups": len(set(groups[val_idx])),
         "test_topology_groups": len(set(groups[test_idx])),
-        "split": "Same topology-held-out fit/test partitions as GNN models", "seed": seed,
+        "split": split_description if official_split else "Same topology-held-out fit/test partitions as GNN models",
+        "score_split": score_split, "seed": seed,
     }
     mean_prediction = np.full_like(y_test, y_fit.mean())
     mean_report = {
@@ -209,7 +231,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
     reports.append(mean_report)
 
     rf_fit = np.stack([pooled(i) for i in fit_idx])
-    rf_test = np.stack([pooled(i) for i in test_idx])
+    rf_test = np.stack([pooled(i) for i in score_idx])
     forest = RandomForestRegressor(n_estimators=300, min_samples_leaf=2, random_state=seed, n_jobs=-1)
     forest.fit(rf_fit, y_fit)
     rf_predictions = forest.predict(rf_test)
@@ -229,7 +251,11 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
 
     comparison = {
         "models": reports,
-        "selection_rule": "Compare all GNNs with MeanRegressor and RandomForestRegressor on identical held-out topology groups; select using held-out MAE/RMSE and calibration.",
+        "selection_rule": (
+            "Compare on GNNet validation only. Reserve labelled test for final evaluation."
+            if official_split else
+            "Compare all GNNs with MeanRegressor and RandomForestRegressor on identical held-out topology groups; select using held-out MAE/RMSE and calibration."
+        ),
         "data_count": len(records), "target": target_name, "target_unit": target_unit, "split_seed": seed,
     }
     (output / "model_comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")

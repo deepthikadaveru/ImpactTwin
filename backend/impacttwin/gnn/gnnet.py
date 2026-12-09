@@ -6,6 +6,7 @@ The archive is read in-place; result archives are not extracted to disk.
 """
 from __future__ import annotations
 import argparse, json, tarfile
+from math import isfinite
 from pathlib import Path
 from typing import Iterator
 import networkx as nx
@@ -42,6 +43,23 @@ def _parse_gml(path: Path) -> nx.Graph:
     g = nx.relabel_nodes(g, mapping, copy=True)
     return g
 
+
+def _with_bandwidth_overrides(graph: nx.Graph, path: Path) -> nx.Graph:
+    scenario_graph = graph.copy()
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        try:
+            source, destination, bandwidth = map(int, line.split(";"))
+            if bandwidth <= 0:
+                raise ValueError("bandwidth must be positive")
+            if scenario_graph.number_of_edges(source, destination) != 1:
+                raise ValueError(f"expected one link for {(source, destination)}")
+        except ValueError as exc:
+            raise ValueError(f"Invalid bandwidth override in {path}:{line_number}: {exc}") from exc
+        edge = scenario_graph[source][destination]
+        attributes = next(iter(edge.values())) if scenario_graph.is_multigraph() else edge
+        attributes["bandwidth"] = bandwidth
+    return scenario_graph
+
 def _read_route_file(path: Path, n: int) -> dict[tuple[int, int], list[int]]:
     routes={}
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -63,20 +81,33 @@ def _read_route_file(path: Path, n: int) -> dict[tuple[int, int], list[int]]:
         routes[pair]=route
     return routes
 
+_TIME_DIST_LENGTHS = {0: 4, 1: 3, 2: 4, 3: 4, 4: 6, 5: 8}
+
+
 def _traffic_values(line: str, npaths: int) -> list[tuple[float,float]]:
-    """Return per-path (equivalent_lambda, avg_packet_size); -1 sentinels -> 0."""
+    """Return per-path (equivalent_lambda, avg_packet_size) for single flows."""
     rhs=line.split("|",1)[1] if "|" in line else ""
     items=rhs.rstrip(";").split(";") if rhs else []
     if len(items)!=npaths: raise ValueError(f"Expected {npaths} matrix entries, found {len(items)}")
     out=[]
-    for item in items[:npaths]:
-        vals=item.split(",")
-        try: lam=float(vals[1])
-        except (IndexError,ValueError): lam=0.0
-        try: size=float(vals[5])
-        except (IndexError,ValueError): size=0.0
-        out.append((lam if lam>0 else 0.0, size if size>0 else 0.0))
-    out.extend([(0.0,0.0)]*(npaths-len(out)))
+    for index, item in enumerate(items):
+        if item == "-1,0,-1,0,0":
+            out.append((0.0, 0.0))
+            continue
+        try:
+            if ":" in item:
+                raise ValueError("multiple flows per path are unsupported")
+            vals = item.split(",")
+            offset = _TIME_DIST_LENGTHS.get(float(vals[0]))
+            if offset is None or float(vals[offset]) not in (0, 1, 2, 3):
+                raise ValueError("unsupported time or packet-size distribution")
+            lam = float(vals[1])
+            size = float(vals[offset + 1])
+            if not isfinite(lam) or not isfinite(size) or lam < 0 or size < 0 or (lam > 0 and size == 0):
+                raise ValueError("invalid equivalent lambda or average packet size")
+        except (IndexError, ValueError) as exc:
+            raise ValueError(f"Invalid traffic matrix entry {index}: {exc}") from exc
+        out.append((lam, size))
     return out
 
 def _result_metrics(line: str, npaths: int) -> list[list[float]]:
@@ -177,27 +208,38 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                 with tarfile.open(archive,"r:gz") as tf:
                     names=_read_member(tf,"input_files.txt")
                     traffic=_read_member(tf,"traffic.txt")
+                    statuses=_read_member(tf,"stability.txt")
                     results=None if split=="test" else _read_member(tf,"simulationResults.txt")
             except (tarfile.TarError, OSError, ValueError) as exc:
                 raise ValueError(f"Failed reading GNNet archive {archive}: {exc}") from exc
             count=len(names)
-            if len(traffic)!=count or (results is not None and len(results)!=count):
+            if len(traffic)!=count or len(statuses)!=count or (results is not None and len(results)!=count):
                 raise ValueError(f"Scenario count mismatch in {archive}")
             for row_i in range(count):
                 parts=names[row_i].strip().split(";")
-                if len(parts)<3: raise ValueError(f"Invalid scenario reference in {archive}: {names[row_i]}")
+                if len(parts) not in (3, 4): raise ValueError(f"Invalid scenario reference in {archive}: {names[row_i]}")
                 sim_id, graph_name, route_name=(p.strip() for p in parts[:3])
+                status_fields = statuses[row_i].split(";")
+                if len(status_fields) < 3 or not status_fields[2].strip():
+                    raise ValueError(f"Invalid stability record in {archive}, scenario {sim_id}")
+                if status_fields[2].strip() != "OK":
+                    continue
                 graph_path=graphs_dir/graph_name; route_path=routes_dir/route_name
                 if not graph_path.is_file() or not route_path.is_file(): raise FileNotFoundError(f"Missing graph or route: {graph_path}, {route_path}")
                 if graph_name not in graph_cache: graph_cache[graph_name]=_parse_gml(graph_path)
                 g=graph_cache[graph_name]
+                if len(parts) == 4:
+                    g = _with_bandwidth_overrides(g, size_dir / "links_bw" / parts[3].strip())
                 nodes=sorted(g.nodes())
                 if nodes != list(range(len(nodes))):
                     # Node indices in result arrays follow the official 0..n-1 convention.
                     raise ValueError(f"Noncompact node IDs in {graph_path}")
                 n_actual=len(nodes); npaths=n_actual*n_actual
                 routes=_read_route_file(route_path,n_actual)
-                traffic_rows=_traffic_values(traffic[row_i],npaths)
+                try:
+                    traffic_rows=_traffic_values(traffic[row_i],npaths)
+                except ValueError as exc:
+                    raise ValueError(f"{archive}, scenario {sim_id}: {exc}") from exc
                 scenario=_scenario_load(g,routes,traffic_rows) if capacity_features else None
                 metric_rows=_result_metrics(results[row_i],npaths) if results is not None else None
                 edges=[]
