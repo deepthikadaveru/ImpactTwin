@@ -5,7 +5,7 @@ network graph. The target is mean per-packet delay from simulationResults.txt.
 The archive is read in-place; result archives are not extracted to disk.
 """
 from __future__ import annotations
-import argparse, gzip, json, tarfile
+import argparse, json, tarfile
 from pathlib import Path
 from typing import Iterator
 import networkx as nx
@@ -40,14 +40,14 @@ def _parse_gml(path: Path) -> nx.Graph:
         try: mapping[node] = int(node)
         except (TypeError, ValueError): mapping[node] = i
     g = nx.relabel_nodes(g, mapping, copy=True)
-    return nx.Graph(g)
+    return g
 
-def _read_route_file(path: Path, n: int) -> list[list[int]]:
-    routes=[]
+def _read_route_file(path: Path, n: int) -> dict[tuple[int, int], list[int]]:
+    routes={}
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line=line.strip()
         if not line:
-            routes.append([]); continue
+            continue
         # Official routing lines are node sequences; tolerate common delimiters.
         for sep in (";", ",", " ", "-"):
             if sep in line:
@@ -55,14 +55,19 @@ def _read_route_file(path: Path, n: int) -> list[list[int]]:
                 break
         else: tokens=[line]
         try: route=[int(x) for x in tokens]
-        except ValueError: route=[]
-        routes.append(route if all(0 <= x < n for x in route) else [])
+        except ValueError as exc: raise ValueError(f"Invalid route in {path}: {line}") from exc
+        if not route or not all(0 <= x < n for x in route):
+            raise ValueError(f"Invalid node ID in {path}: {line}")
+        pair=(route[0],route[-1])
+        if pair in routes: raise ValueError(f"Duplicate route {pair} in {path}")
+        routes[pair]=route
     return routes
 
 def _traffic_values(line: str, npaths: int) -> list[tuple[float,float]]:
     """Return per-path (equivalent_lambda, avg_packet_size); -1 sentinels -> 0."""
     rhs=line.split("|",1)[1] if "|" in line else ""
-    items=rhs.split(";") if rhs else []
+    items=rhs.rstrip(";").split(";") if rhs else []
+    if len(items)!=npaths: raise ValueError(f"Expected {npaths} matrix entries, found {len(items)}")
     out=[]
     for item in items[:npaths]:
         vals=item.split(",")
@@ -76,7 +81,8 @@ def _traffic_values(line: str, npaths: int) -> list[tuple[float,float]]:
 
 def _result_metrics(line: str, npaths: int) -> list[list[float]]:
     rhs=line.split("|",1)[1] if "|" in line else ""
-    items=rhs.split(";") if rhs else []
+    items=rhs.rstrip(";").split(";") if rhs else []
+    if len(items)!=npaths: raise ValueError(f"Expected {npaths} matrix entries, found {len(items)}")
     out=[]
     for item in items[:npaths]:
         try: vals=[float(v) for v in item.split(",")]
@@ -103,13 +109,13 @@ def _graph_features(g: nx.Graph, source: int, target: int, route: list[int], lam
 def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None) -> Iterator[dict]:
     """Yield path-level samples from one GNNet split directory."""
     root=Path(root)
-    split_dir=root / SPLITS.get(split, split)
-    if not split_dir.is_dir():
-        # Allow caller to pass the split directory directly.
-        split_dir=root
+    if split not in SPLITS: raise ValueError(f"Unknown split: {split}")
+    split_dir=root if root.name == SPLITS[split] else root / SPLITS[split]
     if not split_dir.is_dir(): raise FileNotFoundError(f"GNNet split directory not found: {split_dir}")
     emitted=0
-    for size_dir in sorted((p for p in split_dir.iterdir() if p.is_dir() and p.name.isdigit()), key=lambda p:int(p.name)):
+    size_dirs=sorted(p for p in split_dir.rglob("*") if p.is_dir() and p.name.isdigit() and (p/"graphs").is_dir() and (p/"routings").is_dir())
+    if not size_dirs: raise ValueError(f"No topology directories found in {split_dir}")
+    for size_dir in size_dirs:
         n=int(size_dir.name); graphs_dir=size_dir/"graphs"; routes_dir=size_dir/"routings"
         if not graphs_dir.is_dir() or not routes_dir.is_dir(): continue
         graph_cache={}
@@ -118,49 +124,55 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                 with tarfile.open(archive,"r:gz") as tf:
                     names=_read_member(tf,"input_files.txt")
                     traffic=_read_member(tf,"traffic.txt")
-                    results=_read_member(tf,"simulationResults.txt")
+                    results=None if split=="test" else _read_member(tf,"simulationResults.txt")
             except (tarfile.TarError, OSError, ValueError) as exc:
                 raise ValueError(f"Failed reading GNNet archive {archive}: {exc}") from exc
-            count=min(len(names),len(traffic),len(results))
+            count=len(names)
+            if len(traffic)!=count or (results is not None and len(results)!=count):
+                raise ValueError(f"Scenario count mismatch in {archive}")
             for row_i in range(count):
                 parts=names[row_i].strip().split(";")
-                if len(parts)<3: continue
+                if len(parts)<3: raise ValueError(f"Invalid scenario reference in {archive}: {names[row_i]}")
                 sim_id, graph_name, route_name=(p.strip() for p in parts[:3])
                 graph_path=graphs_dir/graph_name; route_path=routes_dir/route_name
-                if not graph_path.is_file() or not route_path.is_file(): continue
+                if not graph_path.is_file() or not route_path.is_file(): raise FileNotFoundError(f"Missing graph or route: {graph_path}, {route_path}")
                 if graph_name not in graph_cache: graph_cache[graph_name]=_parse_gml(graph_path)
                 g=graph_cache[graph_name]
                 nodes=sorted(g.nodes())
                 if nodes != list(range(len(nodes))):
                     # Node indices in result arrays follow the official 0..n-1 convention.
-                    continue
+                    raise ValueError(f"Noncompact node IDs in {graph_path}")
                 n_actual=len(nodes); npaths=n_actual*n_actual
-                routes=_read_route_file(route_path,npaths)
+                routes=_read_route_file(route_path,n_actual)
                 traffic_rows=_traffic_values(traffic[row_i],npaths)
-                metric_rows=_result_metrics(results[row_i],npaths)
+                metric_rows=_result_metrics(results[row_i],npaths) if results is not None else None
                 edges=[]
                 for u,v in g.edges():
                     if 0<=int(u)<n_actual and 0<=int(v)<n_actual:
-                        edges.extend([[int(u),int(v)],[int(v),int(u)]])
+                        edges.append([int(u),int(v)])
+                        if not g.is_directed(): edges.append([int(v),int(u)])
                 edge_index=np.asarray(edges,dtype=np.int64).T.tolist() if edges else [[],[]]
                 for src in range(n_actual):
                     for dst in range(n_actual):
                         if src==dst: continue
                         idx=src*n_actual+dst
-                        m=metric_rows[idx] if idx<len(metric_rows) else []
-                        # Metrics: bandwidth, tx packets, drops, mean delay, mean log delay, p10,p20,p50,p80,p90,jitter.
-                        if len(m)<4: continue
-                        packets=m[1]
-                        delay=m[3]
-                        route=routes[idx] if idx<len(routes) else []
                         lam,pkt=traffic_rows[idx]
-                        if packets<=0 or not np.isfinite(delay) or delay<0 or not route: continue
+                        if lam<=0 or pkt<=0: continue
+                        route=routes.get((src,dst))
+                        if not route or any(not g.has_edge(u,v) for u,v in zip(route,route[1:])):
+                            raise ValueError(f"Missing or invalid active route {(src,dst)} in {route_path}")
+                        delay=None
+                        if metric_rows is not None:
+                            m=metric_rows[idx]
+                            if len(m)<4: raise ValueError(f"Invalid metrics for {(src,dst)} in {archive}")
+                            if m[1]<=0 or not np.isfinite(m[3]) or m[3]<0: continue
+                            delay=float(m[3])
                         x=_graph_features(g,src,dst,route,lam,pkt)
                         yield {
-                            "sample_id":f"{size_dir.name}:{archive.stem}:{sim_id}:{src}:{dst}",
-                            "topology_id":f"{size_dir.name}:{graph_name}",
+                            "sample_id":f"{split}:{size_dir.relative_to(split_dir).as_posix()}:{archive.stem}:{sim_id}:{src}:{dst}",
+                            "topology_id":f"{size_dir.relative_to(split_dir).as_posix()}:{graph_name}",
                             "source":src,"destination":dst,"route":route,
-                            "x":x.tolist(),"edge_index":edge_index,"target":float(delay),
+                            "x":x.tolist(),"edge_index":edge_index,"target":delay,
                             "target_name":"mean_path_delay","target_unit":"GNNet simulator time units",
                             "data_origin":"gnnet_omnetpp_simulation","split":split,
                         }
