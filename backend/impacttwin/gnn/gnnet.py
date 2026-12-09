@@ -106,7 +106,60 @@ def _graph_features(g: nx.Graph, source: int, target: int, route: list[int], lam
         ])
     return np.asarray(x,dtype=np.float32)
 
-def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None) -> Iterator[dict]:
+
+CAPACITY_FEATURE_NAMES = (
+    "incoming_degree", "outgoing_degree", "incoming_capacity",
+    "outgoing_capacity", "incoming_offered_load", "outgoing_offered_load",
+    "max_outgoing_load_ratio", "path_bottleneck_capacity",
+    "path_max_load_ratio", "route_position",
+)
+
+def _scenario_load(g, routes, traffic_rows):
+    """Aggregate configured offered traffic, never measured link usage."""
+    n=g.number_of_nodes()
+    capacity={}
+    for u,v,attrs in g.edges(data=True):
+        cap=float(attrs["bandwidth"])
+        if not np.isfinite(cap) or cap<=0:
+            raise ValueError(f"Invalid bandwidth on link {(u,v)}")
+        for edge in ([(u,v)] if g.is_directed() else [(u,v),(v,u)]):
+            if edge in capacity:
+                raise ValueError(f"Ambiguous parallel link {edge} in node-only routing")
+            capacity[edge]=cap
+    load=dict.fromkeys(capacity,0.0)
+    for src in range(n):
+        for dst in range(n):
+            lam,pkt=traffic_rows[src*n+dst]
+            if src==dst or lam<=0 or pkt<=0: continue
+            route=routes.get((src,dst))
+            if not route: raise ValueError(f"Missing active route {(src,dst)}")
+            for edge in zip(route,route[1:]):
+                if edge not in load: raise ValueError(f"Invalid route hop {edge}")
+                load[edge]+=lam
+    node=np.zeros((n,7),dtype=np.float32)
+    for (u,v),cap in capacity.items():
+        demand=load[u,v]
+        node[u,1]+=1
+        node[v,0]+=1
+        node[u,3]+=cap
+        node[v,2]+=cap
+        node[u,5]+=demand
+        node[v,4]+=demand
+        node[u,6]=max(node[u,6],demand/cap)
+    return capacity,load,node
+
+def _capacity_features(route, scenario):
+    capacity,load,node=scenario
+    hops=list(zip(route,route[1:]))
+    extra=np.zeros((len(node),3),dtype=np.float32)
+    extra[:,0]=min(capacity[e] for e in hops)
+    extra[:,1]=max(load[e]/capacity[e] for e in hops)
+    extra[:,2]=-1
+    for i,v in enumerate(route):
+        extra[v,2]=i/(len(route)-1)
+    return np.concatenate((node,extra),axis=1)
+
+def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None, capacity_features: bool=False) -> Iterator[dict]:
     """Yield path-level samples from one GNNet split directory."""
     root=Path(root)
     if split not in SPLITS: raise ValueError(f"Unknown split: {split}")
@@ -145,6 +198,7 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                 n_actual=len(nodes); npaths=n_actual*n_actual
                 routes=_read_route_file(route_path,n_actual)
                 traffic_rows=_traffic_values(traffic[row_i],npaths)
+                scenario=_scenario_load(g,routes,traffic_rows) if capacity_features else None
                 metric_rows=_result_metrics(results[row_i],npaths) if results is not None else None
                 edges=[]
                 for u,v in g.edges():
@@ -168,6 +222,8 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                             if m[1]<=0 or not np.isfinite(m[3]) or m[3]<0: continue
                             delay=float(m[3])
                         x=_graph_features(g,src,dst,route,lam,pkt)
+                        if scenario is not None:
+                            x=np.concatenate((x,_capacity_features(route,scenario)),axis=1)
                         yield {
                             "sample_id":f"{split}:{size_dir.relative_to(split_dir).as_posix()}:{archive.stem}:{sim_id}:{src}:{dst}",
                             "topology_id":f"{size_dir.relative_to(split_dir).as_posix()}:{graph_name}",
@@ -179,10 +235,10 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
                         emitted+=1
                         if max_records is not None and emitted>=max_records: return
 
-def convert_to_jsonl(root: str|Path, split: str, output: str|Path, max_records: int|None=None) -> int:
+def convert_to_jsonl(root: str|Path, split: str, output: str|Path, max_records: int|None=None, capacity_features: bool=False) -> int:
     output=Path(output); output.parent.mkdir(parents=True,exist_ok=True); count=0
     with output.open("w",encoding="utf-8") as f:
-        for record in iter_gnnet_records(root,split,max_records):
+        for record in iter_gnnet_records(root,split,max_records,capacity_features):
             f.write(json.dumps(record,separators=(",",":"))+"\n"); count+=1
     return count
 
@@ -192,6 +248,7 @@ def main():
     p.add_argument("--split",choices=list(SPLITS),default="train")
     p.add_argument("--out",required=True,help="Output JSONL path")
     p.add_argument("--max-records",type=int,default=None,help="Optional smoke-test cap; omit for full conversion")
-    a=p.parse_args(); count=convert_to_jsonl(a.root,a.split,a.out,a.max_records)
+    p.add_argument("--capacity-features",action="store_true",help="Add ten configuration-derived capacity and load features")
+    a=p.parse_args(); count=convert_to_jsonl(a.root,a.split,a.out,a.max_records,a.capacity_features)
     print(json.dumps({"split":a.split,"records_written":count,"output":str(Path(a.out).resolve()),"note":"Targets are GNNet simulator delay units, not measured real-world network-change deltas."},indent=2))
 if __name__=="__main__": main()
