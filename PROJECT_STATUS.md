@@ -1,3 +1,40 @@
+# Five-epoch multi-seed CPU scaling pilot (2026-12-09)
+
+- Reviewed and committed the preceding seeded sampling/cache milestone as `b2405c9` and pushed it to `fix/research-validity-and-data-quality`. The scaling work is local on top of that base.
+- Training drew 12 paths from one stable scenario per sampled archive, with seven archives per each of the six training sizes at 504 paths and nine per size at 648 paths. Validation used seed `20261211`, four archives per each of the nine setting/size bands, and seven paths per scenario (252 paths, 36 scenarios, 21 distinct labelled adjacencies, sizes 55–300). All runs used identical validation records (SHA-256 of sorted-key JSON `fa558abe2f73ad9125e10065d24111daae0d12d2eead21a55bda0cc42c48c198`). Each train sample covered eight distinct labelled adjacencies, with no overlap against the validation sample. Archive widening changes the draw and is not a nested path comparison.
+- Commands from repository root used `OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`. The timed wrapper was `$env:TEMP\impacttwin-cpu-scaling-36e1995c8f994c109ba9630846946c3d\pilot.py`. Invocations through `.\.venv\Scripts\python.exe` were `$runner launch 20261209 7 12 4 7`, `$runner launch 20261210 7 12 4 7`, and `$runner launch 20261209 9 12 4 7`, with a 180 s subprocess limit. The underlying command was `scripts/train_gnn.py --gnnet-root data --max-records <504 or 648> --paths-per-scenario 12 --validation-paths-per-scenario 7 --train-archives-per-stratum <7 or 9> --validation-archives-per-stratum 4 --validation-seed 20261211 --compact-cache-dir <fresh cache dir> --epochs 5 --hidden 8 --seed <training seed> --out <models dir>`. Model configuration used AdamW and LR 0.001. All four GNNs used the same epoch path order within each run. Baselines shared the train/validation records and train-only normalization.
+
+| Seed | Train paths / scenarios | Wall s | CPU s | Peak working set bytes | Compact cache bytes | Models and reports bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20261209 | 504 / 42 | 55.94 | 50.36 | 749,858,816 | 254,583 | 6,140,336 |
+| 20261210 | 504 / 42 | 54.54 | 51.34 | 751,886,336 | 254,325 | 6,121,921 |
+| 20261209 | 648 / 54 | 58.98 | 56.19 | 756,641,792 | 271,375 | 7,862,433 |
+
+Validation MAE / RMSE / R². Error units are GNNet simulator time units.
+
+| Model | 504, seed 20261209 | 504, seed 20261210 | 648, seed 20261209 |
+| --- | --- | --- | --- |
+| GraphSAGE | .185 / .382 / .167 | .156 / .348 / .309 | .147 / .352 / .293 |
+| ChebNet | .141 / .300 / .485 | .255 / .434 / −.078 | .153 / .324 / .400 |
+| ResGatedGCN | .174 / .362 / .252 | .148 / .382 / .168 | .187 / .371 / .216 |
+| GraphTransformer | .107 / .312 / .445 | .175 / .410 / .040 | .138 / .364 / .243 |
+| Mean | .211 / .429 / −.050 | .209 / .431 / −.059 | .210 / .430 / −.055 |
+| Random Forest | .233 / .439 / −.103 | .225 / .419 / −.002 | .225 / .425 / −.031 |
+
+Frozen training MSE, before training → validation-selected checkpoint, in the same three run columns.
+
+| Model | 504, seed 20261209 | 504, seed 20261210 | 648, seed 20261209 |
+| --- | --- | --- | --- |
+| GraphSAGE | .17824 → .02241 | .02499 → .00704 | .16994 → .01373 |
+| ChebNet | .11024 → .01436 | .02347 → .00379 | .10073 → .01210 |
+| ResGatedGCN | .08029 → .01107 | .05528 → .00281 | .07676 → .01347 |
+| GraphTransformer | .25340 → .00887 | .03315 → .00403 | .24279 → .00848 |
+
+- All GNNs improved validation MSE versus their untrained states in each run. Full per-epoch online training and validation MSE are in the temporary model reports. Validation-selected training MSE fell about 72–97%. GraphSAGE peaked at epoch 1 in both 504-path runs despite continued training improvement. The larger run was slightly slower and showed mixed validation changes. Model ordering changed across seeds and metric choice. The seed affects both sample composition and initialization/epoch order. Validation was used for checkpoint selection and repeated comparisons; the scores are development results with correlated paths, not an independent final comparison.
+- Topology audit: ran `.\.venv\Scripts\python.exe "$env:TEMP\impacttwin-cpu-scaling-36e1995c8f994c109ba9630846946c3d\topology_audit.py"` (23.45 s). Across graph-file inventories (12 train, 156 validation, 156 test, 156 test-with-labels), unique node-labelled directed adjacencies were 8, 27, 40, 40. Checked file hashes, node-labelled adjacency retaining edge multiplicity, and exact isomorphism for relabelled candidates with matching directed WL hashes. Found no shared topology between train, validation, and either test variant. The two test variants matched on all 40 distinct adjacencies and 144 unique file hashes. This is a graph-file inventory audit; it does not audit every archive's graph reference or scenario. No test archive or test label was opened by the scaling runs or topology audit.
+- `.\.venv\Scripts\python.exe -m pytest -q` returned 30 passed and one existing Starlette/httpx deprecation warning in 5.05 s. `git diff --check` passed. The expanded sampler checked repeatability and refuses caps that would truncate stratum coverage. The earlier independent 120-path all-feature DataNet audit remains the numerical reference; this pilot verified direct/compact equality before fitting.
+- Next: freeze nested scenario manifests before another scaling comparison so added scenarios can be separated from a changed draw. Separate sample seeds and initialization seeds, include a third seed, and report errors by topology size and setting with scenario-level variation. Use the measured 648-path run as the resource baseline and retain explicit caps and a process timeout. Keep labelled test isolated until the evaluation design is frozen.
+
 # Seeded GNNet sampling, compact equivalence and CPU pilot (2026-12-09)
 
 - The preceding verified milestone was reviewed, committed as `2798bcc` and pushed with `git push origin HEAD:refs/heads/fix/research-validity-and-data-quality`. New work builds on that commit.

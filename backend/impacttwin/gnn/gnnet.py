@@ -192,7 +192,7 @@ def _capacity_features(route, scenario):
         extra[v,2]=i/(len(route)-1)
     return np.concatenate((node,extra),axis=1)
 
-def _sample_archives(size_dirs, split_dir, seed):
+def _sample_archives(size_dirs, split_dir, seed, archives_per_stratum):
     strata = defaultdict(list)
     for size_dir in size_dirs:
         size = int(size_dir.name)
@@ -202,14 +202,19 @@ def _sample_archives(size_dirs, split_dir, seed):
     rng = Random(seed)
     selected = defaultdict(list)
     for key in sorted(strata):
-        if strata[key]:
-            archive = rng.choice(strata[key])
+        candidates = strata[key]
+        if len(candidates) < archives_per_stratum:
+            raise ValueError(f"GNNet stratum {key} has only {len(candidates)} archives.")
+        archives = ([rng.choice(candidates)] if archives_per_stratum == 1
+                    else rng.sample(candidates, archives_per_stratum))
+        for archive in archives:
             selected[archive.parent].append(archive)
     return selected
 
 
 def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None=None, capacity_features: bool=False, *,
-                       sample_seed: int|None=None, paths_per_scenario: int|None=None) -> Iterator[dict]:
+                       sample_seed: int|None=None, paths_per_scenario: int|None=None,
+                       archives_per_stratum: int=1) -> Iterator[dict]:
     """Yield path-level samples from one GNNet split directory."""
     root=Path(root)
     if split not in SPLITS: raise ValueError(f"Unknown split: {split}")
@@ -220,7 +225,9 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
     if not size_dirs: raise ValueError(f"No topology directories found in {split_dir}")
     if sample_seed is not None and (paths_per_scenario is None or paths_per_scenario < 1):
         raise ValueError("Seeded GNNet sampling requires a positive paths_per_scenario.")
-    selections = None if sample_seed is None else _sample_archives(size_dirs, split_dir, sample_seed)
+    if archives_per_stratum < 1 or (sample_seed is None and archives_per_stratum != 1):
+        raise ValueError("Multiple archives per stratum require seeded sampling and a positive archive count.")
+    selections = None if sample_seed is None else _sample_archives(size_dirs, split_dir, sample_seed, archives_per_stratum)
     if selections is not None and max_records is not None:
         quota = sum(map(len, selections.values())) * paths_per_scenario
         if quota > max_records:

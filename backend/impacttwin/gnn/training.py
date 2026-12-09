@@ -141,29 +141,40 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
     target_name = records[0].get("target_name", "target")
     target_unit = records[0].get("target_unit", "unspecified")
 
+    def partition_mse(model, partition):
+        model.eval()
+        losses = []
+        with torch.no_grad():
+            for index in partition:
+                x, edge_index, target = _tensors(normalized[int(index)], device)
+                losses.append(float((model(x, edge_index) - target).square().cpu()))
+        return float(np.mean(losses))
+
     for name in MODEL_REGISTRY:
         torch.manual_seed(seed)
+        order_rng = np.random.default_rng(seed)
         model = build_model(name, next(iter(feature_dims)), hidden).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+        initial_training_mse = partition_mse(model, fit_idx)
+        initial_validation_mse = partition_mse(model, val_idx)
+        history = []
         best_loss, best_state, stale, patience = float("inf"), None, 0, 12
         for epoch in range(epochs):
             model.train()
             order = fit_idx.copy()
-            np.random.shuffle(order)
+            order_rng.shuffle(order)
+            training_losses = []
             for index in order:
                 x, edge_index, target = _tensors(normalized[int(index)], device)
                 optimizer.zero_grad(set_to_none=True)
                 loss = (model(x, edge_index) - target).square()
+                training_losses.append(float(loss.detach().cpu()))
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
                 optimizer.step()
-            model.eval()
-            validation_losses = []
-            with torch.no_grad():
-                for index in val_idx:
-                    x, edge_index, target = _tensors(normalized[int(index)], device)
-                    validation_losses.append(float((model(x, edge_index) - target).square().cpu()))
-            validation_loss = float(np.mean(validation_losses))
+            validation_loss = partition_mse(model, val_idx)
+            history.append({"epoch": epoch + 1, "online_training_mse": float(np.mean(training_losses)),
+                            "validation_mse": validation_loss})
             if validation_loss < best_loss - 1e-8:
                 best_loss = validation_loss
                 best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
@@ -190,6 +201,10 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "validation_topology_groups": len(set(groups[val_idx])),
             "test_topology_groups": len(set(groups[test_idx])),
             "epochs_run": epoch + 1, "validation_mse": best_loss,
+            "initial_training_mse": initial_training_mse,
+            "initial_validation_mse": initial_validation_mse,
+            "checkpoint_training_mse": partition_mse(model, fit_idx),
+            "loss_history": history,
             "mae": float(mean_absolute_error(truth, predictions)),
             "rmse": float(np.sqrt(mean_squared_error(truth, predictions))),
             "r2": float(r2_score(truth, predictions)) if len(truth) > 1 else None,
