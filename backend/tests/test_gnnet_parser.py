@@ -27,7 +27,7 @@ def test_streams_gnnet_archive_without_extracting(tmp_path):
     assert [(r['source'],r['destination'],r['route'],r['target']) for r in records] == [(0,1,[0,1],2.0),(0,2,[0,1,2],3.0),(1,0,[1,0],4.0),(1,2,[1,2],6.0),(2,0,[2,1,0],7.0),(2,1,[2,1],8.0)]
     assert records[0]['target_name']=='mean_path_delay'
     assert records[0]['data_origin']=='gnnet_omnetpp_simulation'
-    assert len(records[0]['x'])==3 and len(records[0]['x'][0])==7
+    assert len(records[0]['x'])==3 and len(records[0]['x'][0])==8
     assert len(records[0]['edge_index'])==2
     out=tmp_path/'records.jsonl'
     count=convert_to_jsonl(root,'train',out,max_records=2)
