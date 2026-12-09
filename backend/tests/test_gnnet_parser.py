@@ -1,7 +1,8 @@
 import tarfile
+import pytest
 from pathlib import Path
 import networkx as nx
-from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl
+from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl, _read_route_file, _traffic_values, _parse_gml
 
 def test_streams_gnnet_archive_without_extracting(tmp_path):
     root=tmp_path/'data'; split=root/'gnnet-ch21-dataset-train'; size=split/'3'
@@ -9,7 +10,7 @@ def test_streams_gnnet_archive_without_extracting(tmp_path):
     g=nx.Graph(); g.add_nodes_from([0,1,2]); g.add_edges_from([(0,1),(1,2)])
     nx.write_gml(g,size/'graphs'/'graph-3-0-1.txt')
     # Official routing files list one route per source-destination pair.
-    (size/'routings'/'route.txt').write_text('0\n0 1\n0 1 2\n1 0\n1\n1 2\n2 1 0\n2 1\n2\n',encoding='utf-8')
+    (size/'routings'/'route.txt').write_text('0;1\n0;1;2\n1;0\n1;2\n2;1;0\n2;1\n',encoding='utf-8')
     inner=tmp_path/'archive'; inner.mkdir()
     (inner/'input_files.txt').write_text('0;graph-3-0-1.txt;route.txt\n',encoding='utf-8')
     (inner/'traffic.txt').write_text('100|0,1,2,0,0,1000,300,1700,0;0,1,2,0,0,1000,300,1700,0;0,1,2,0,0,1000,300,1700,0;0,1,2,0,0,1000,300,1700,0;0,0,0,0,0,0,0,0,0;0,1,2,0,0,1000,300,1700,0;0,1,2,0,0,1000,300,1700,0;0,1,2,0,0,1000,300,1700,0;0,0,0,0,0,0,0,0,0\n',encoding='utf-8')
@@ -22,11 +23,44 @@ def test_streams_gnnet_archive_without_extracting(tmp_path):
         for name in ['input_files.txt','traffic.txt','simulationResults.txt','stability.txt','linkUsage.txt']:
             tf.add(inner/name,arcname='results_3_0_0/'+name)
     records=list(iter_gnnet_records(root,'train',max_records=10))
-    assert records
+    assert len(records)==6
+    assert [(r['source'],r['destination'],r['route'],r['target']) for r in records] == [(0,1,[0,1],2.0),(0,2,[0,1,2],3.0),(1,0,[1,0],4.0),(1,2,[1,2],6.0),(2,0,[2,1,0],7.0),(2,1,[2,1],8.0)]
     assert records[0]['target_name']=='mean_path_delay'
     assert records[0]['data_origin']=='gnnet_omnetpp_simulation'
-    assert len(records[0]['x'])==3 and len(records[0]['x'][0])==8
+    assert len(records[0]['x'])==3 and len(records[0]['x'][0])==7
     assert len(records[0]['edge_index'])==2
     out=tmp_path/'records.jsonl'
     count=convert_to_jsonl(root,'train',out,max_records=2)
     assert count==2 and len(out.read_text().splitlines())==2
+
+    # Preserve the same sample in the official nested split layout.
+    import shutil
+    for split_name, setting in [('validation','ch21-val-setting-1'),('test-with-labels','ch21-test-with-labels-setting-1'),('test','ch21-test-setting-1')]:
+        destination=root/f'gnnet-ch21-dataset-{split_name}'/setting/'3'
+        shutil.copytree(size,destination)
+        nested=list(iter_gnnet_records(root,split_name,max_records=10))
+        assert len(nested)==6
+        assert all(row['split']==split_name for row in nested)
+        assert nested[0]['target']==(None if split_name=='test' else 2.0)
+
+
+def test_directed_gml_preserved(tmp_path):
+    g=nx.MultiDiGraph()
+    g.add_edge(0,1,bandwidth=25000.0)
+    path=tmp_path/'graph.txt'
+    nx.write_gml(g,path)
+    parsed=_parse_gml(path)
+    assert parsed.is_directed() and parsed.is_multigraph()
+    assert parsed[0][1][0]['bandwidth']==25000.0
+    assert not parsed.has_edge(1,0)
+
+
+def test_route_index_ignores_line_order(tmp_path):
+    path=tmp_path/'routes.txt'
+    path.write_text('2;1;0\n0;1;2\n')
+    assert _read_route_file(path,3)=={(2,0):[2,1,0],(0,2):[0,1,2]}
+
+
+def test_invalid_matrix_size():
+    with pytest.raises(ValueError,match='Expected 9 matrix entries'):
+        _traffic_values('100|-1,0,-1,0,0',9)
