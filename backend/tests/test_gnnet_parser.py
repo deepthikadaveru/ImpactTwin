@@ -1,5 +1,7 @@
 import tarfile
 import pytest
+import numpy as np
+from impacttwin.gnn.gnnet import _scenario_load, _capacity_features
 from pathlib import Path
 import networkx as nx
 from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl, _read_route_file, _traffic_values, _parse_gml
@@ -7,7 +9,7 @@ from impacttwin.gnn.gnnet import iter_gnnet_records, convert_to_jsonl, _read_rou
 def test_streams_gnnet_archive_without_extracting(tmp_path):
     root=tmp_path/'data'; split=root/'gnnet-ch21-dataset-train'; size=split/'3'
     (size/'graphs').mkdir(parents=True); (size/'routings').mkdir()
-    g=nx.Graph(); g.add_nodes_from([0,1,2]); g.add_edges_from([(0,1),(1,2)])
+    g=nx.Graph(); g.add_nodes_from([0,1,2]); g.add_edges_from([(0,1),(1,2)],bandwidth=100.0)
     nx.write_gml(g,size/'graphs'/'graph-3-0-1.txt')
     # Official routing files list one route per source-destination pair.
     (size/'routings'/'route.txt').write_text('0;1\n0;1;2\n1;0\n1;2\n2;1;0\n2;1\n',encoding='utf-8')
@@ -32,6 +34,13 @@ def test_streams_gnnet_archive_without_extracting(tmp_path):
     out=tmp_path/'records.jsonl'
     count=convert_to_jsonl(root,'train',out,max_records=2)
     assert count==2 and len(out.read_text().splitlines())==2
+
+    enriched=list(iter_gnnet_records(root,'train',max_records=10,capacity_features=True))
+    assert len(enriched)==len(records)
+    for basic, extended in zip(records,enriched):
+        assert extended['target']==basic['target']
+        assert len(extended['x'][0])==18
+        np.testing.assert_allclose(np.asarray(extended['x'])[:,:8],basic['x'])
 
     # Preserve the same sample in the official nested split layout.
     import shutil
@@ -64,3 +73,32 @@ def test_route_index_ignores_line_order(tmp_path):
 def test_invalid_matrix_size():
     with pytest.raises(ValueError,match='Expected 9 matrix entries'):
         _traffic_values('100|-1,0,-1,0,0',9)
+
+
+def test_capacity_features_shared_link():
+    g=nx.DiGraph()
+    g.add_edge(0,1,bandwidth=100.0)
+    g.add_edge(1,2,bandwidth=200.0)
+    g.add_edge(1,0,bandwidth=50.0)
+    routes={(0,1):[0,1],(0,2):[0,1,2],(1,0):[1,0]}
+    traffic=[(0.0,0.0)]*9
+    traffic[1]=(40.0,1000.0)
+    traffic[2]=(80.0,1000.0)
+    traffic[3]=(10.0,1000.0)
+    capacity,load,node=_scenario_load(g,routes,traffic)
+    assert load=={(0,1):120.0,(1,2):80.0,(1,0):10.0}
+    np.testing.assert_allclose(node[0],[1,1,50,100,10,120,1.2])
+    np.testing.assert_allclose(node[1],[1,2,100,250,120,90,0.4])
+    features=_capacity_features([0,1,2],(capacity,load,node))
+    np.testing.assert_allclose(features[:,7],[100,100,100])
+    np.testing.assert_allclose(features[:,8],[1.2,1.2,1.2])
+    np.testing.assert_allclose(features[:,9],[0,0.5,1])
+    np.testing.assert_allclose(_capacity_features([0,1],(capacity,load,node))[:,9],[0,1,-1])
+
+
+def test_capacity_features_reject_ambiguous_parallel_links():
+    g=nx.MultiDiGraph()
+    g.add_edge(0,1,bandwidth=100.0)
+    g.add_edge(0,1,bandwidth=200.0)
+    with pytest.raises(ValueError,match='Ambiguous parallel link'):
+        _scenario_load(g,{},[(0.0,0.0)]*4)
