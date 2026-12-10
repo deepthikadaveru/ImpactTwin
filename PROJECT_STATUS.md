@@ -1,3 +1,9 @@
+# Operational OSPF lab baseline (2026-12-10)
+
+- User terminal verified Containerlab 0.83.0, successful FRR 10.2.1 image build (279 MB reported disk usage), five running routers, all 12 directed neighbor entries Full, and effective IPv4/OSPF configurations for all five nodes. R1 installed both equal-cost next hops to R5 at metric 30. R1-to-R5 five-packet probe returned 5/5, RTT min/avg/max .083/.170/.318 ms. These are connectivity smoke results, not performance validation.
+- Initial missing vtysh.conf and processing failure 11 warnings were absent in R1's subsequent show running-config after adding service integrated-vtysh-config to vtysh.conf inside each running container. All 20 directed loopback ping commands returned success (three probes each; individual packet loss not captured by the pass/fail loop). Permanent image fix adds vtysh.conf, relocates the shell setting there, and replaces deprecated passive-interface lo with interface-level ip ospf passive. Rebuild/redeployment of this permanent fix remains unverified. Existing live containers are not changed by Git.
+- Next: capture an approved manual R1 eth1 cost 10→50→10 intervention with route verification and restoration, then integrate a safety-gated collector. No model training or independent test evaluation performed in this milestone.
+
 # Lab runtime and image registry correction (2026-12-10)
 
 - User terminal confirmed Debian 13.5 under WSL2, systemd, native Docker Engine 29.10.1 and successful `hello-world` execution. The local FRR image build failed resolving `docker.io/frrouting/frr:10.2.1`.

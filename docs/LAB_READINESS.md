@@ -32,3 +32,7 @@ References: [Containerlab node binds](https://containerlab.dev/manual/nodes/#bin
 ## Native Docker and registry correction (2026-12-10)
 
 User terminal confirms Debian 13.5, systemd and native Docker Engine 29.10.1 with successful hello-world. The first FRR build failed because the Docker Hub tag was not found. The Dockerfile now uses the official Quay registry, retaining 10.2.1. See https://frrouting.org/release/ and https://frrouting.org/release/10.2.1/. Verify the pull, record the image digest, rebuild and check the Containerlab version before deployment. No runtime success is claimed for this correction.
+
+## Operational baseline (2026-12-10)
+
+User terminal evidence: Containerlab 0.83.0; FRR 10.2.1 image built; five running containers; 12 Full neighbor entries; all five effective configurations inspected; R1 to R5 installed ECMP via 10.0.12.2 and 10.0.13.2 (metric 30). Five-packet R1→R5 probe returned 5/5 with RTT min/avg/max .083/.170/.318 ms. All 20 directed loopback ping commands succeeded; per-pair loss was not recorded. Adding vtysh.conf inside the containers removed both warnings on the observed R1 show running-config. The permanent image and passive-loopback syntax cleanup is pending a clean rebuild and deployment check. Do not conflate current live container state with the new committed configuration. Controlled change, restored routes, repeated measurements and application integration remain pending.
