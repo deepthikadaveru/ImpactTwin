@@ -1,3 +1,11 @@
+# Wider-cohort diagnosis and per-target selection (2026-12-10)
+
+- Base `3a836d2` with zero divergence. A bounded supervisor resumed the original wider run at epoch 3, archive 80 after its 540 s limit, with all earlier checkpoints preserved. The first resume slice reached 420,900 distinct paths, 5,550 scenarios and all 408 audited topology–routing pairs. The measured replay isolated different cohort and LR responses for delay and variance.
+- Completed two four-pass architecture screens at 5,400 paths and 450 scenarios per cohort, with zero archive overlap and identical model budgets. Both runs scored the frozen 966-path development set. ChebNet variance alone passed both cohorts and was promoted from its preserved matched checkpoint. The original GraphSAGE process remains separate.
+- Verified the train-fitted configured-load loss reference on 389,067 paths in 18 archive-disjoint development scenarios. Overall MAE was .002277 and .002440 across train cohorts, with high-load MAE .015113 and .015901. Out-of-load-range input abstained. Structural extrapolation and high-load tails remain open.
+- The port audit covered 2,184 train and 12,392 development ports. Configured load was a strong utilization reference. Queue occupancy has a bounded single-FIFO result. The high-loss bandwidth audit supports generated traffic semantics and leaves delivered goodput dependent on receiver measurements.
+- `.\.venv\Scripts\python.exe -m pytest -q` passed 55 tests with the existing Starlette/httpx warning. See [commands, actual resources, errors, gate decisions and acceptance thresholds](docs/experiments/gnnet-campaign/target-selection.md). Population sufficiency, calibration, full eligible validation, lab measurements and independent test scoring remain pending. No final test labels were opened.
+
 # Quality-driven GNNet campaign (2026-12-10)
 
 - Base `460bbdf` with zero divergence from the existing feature branch. The [quality campaign report](docs/experiments/gnnet-campaign/quality.md) records exact commands, checkpoint and promotion rules, architecture comparisons, actual resources, learning curves and coverage.

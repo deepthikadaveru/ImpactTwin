@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 from contextlib import contextmanager
+from dataclasses import asdict
 from hashlib import sha256
 import gzip
 import json
@@ -21,6 +22,7 @@ from impacttwin.gnn.campaign_quality import (
     score, standardized,
 )
 from impacttwin.gnn.gnnet_audit import iter_archive, training_inventory
+from impacttwin.gnn.load_loss import LoadLossPredictor
 from impacttwin.gnn.models import MODEL_REGISTRY
 from impacttwin.gnn.scenario_schedule import rotating_path_ranks
 from run_gnnet_robustness import peak_working_set
@@ -30,6 +32,8 @@ CANDIDATES = {
     **{name: (name, (0, 1, 2)) for name in (*MODEL_REGISTRY, "RouteGRU")},
     **{f"GraphSAGE:{name}": ("GraphSAGE", (i,)) for i, name in enumerate(TARGETS)},
 }
+MATCHED_CANDIDATES = {f"{arch}:{TARGETS[i]}": (arch, (i,))
+                      for arch in (*MODEL_REGISTRY, "RouteGRU") for i in (0, 1)}
 PATIENCE = 3
 MIN_DELTA = .005
 
@@ -133,8 +137,7 @@ def one_update(model, optimizer, batch, calibration, columns):
     return float(loss.detach())
 
 
-def sanity(name, batches, calibration, hidden, seed):
-    arch, columns = CANDIDATES[name]
+def sanity(arch, columns, batches, calibration, hidden, seed):
     torch.manual_seed(seed)
     model = build_candidate(arch, hidden, calibration)
     model.eval()
@@ -194,6 +197,57 @@ def train_baselines(fit, dev, calibration, y, valid, groups, seed):
     }.items()}
 
 
+def load_reference(fit, dev, target, valid, groups):
+    def features(batches):
+        return [torch.cat(values).numpy() for values in zip(*[
+            (x[:, 0, 16], x[:, 0, 7] - 1, torch.full((len(x),), x.shape[1])) for x, _, _, _ in batches
+        ], strict=True)]
+
+    labels = torch.cat([b[2][:, 2] for b in fit]).numpy()
+    observed = torch.cat([b[3][:, 2] for b in fit]).numpy()
+    load, hops, nodes = features(fit)
+    model = LoadLossPredictor.fit(load[observed], labels[observed], hops[observed], nodes[observed])
+    estimates, flags = model.predict(*features(dev))
+    issued = np.isfinite(estimates)
+    predictions = target.clone()
+    predictions[:, 2] = torch.from_numpy(np.nan_to_num(estimates))
+    masks = valid.clone()
+    masks[:, 2] &= torch.from_numpy(issued)
+    scores = score(predictions, target, masks, groups)
+    return {"model": asdict(model), "support_flags": {n: int(v.sum()) for n, v in flags.items()},
+            "groups": {n: {"issued": int((mask & issued).sum()), "total": int(mask.sum()),
+                            "score": scores[n].get("drop_fraction")} for n, mask in groups.items()},
+            "positive": scores["drop:positive"].get("drop_fraction"),
+            "zero": scores["drop:zero"].get("drop_fraction")}
+
+
+def promote_matched(source, name, config):
+    previous = torch.load(source, map_location="cpu", weights_only=True)
+    previous_config = previous["config"]
+    required = ("sampling_seed", "initialization_seed", "hidden", "paths_per_scenario", "inventory", "manifest")
+    if (not previous_config.get("matched") or previous["stage"] != 1
+            or any(config[key] != previous_config[key] for key in required)
+            or config["quotas"][0] <= previous_config["quotas"][0]):
+        raise ValueError("Promotion needs a completed matched checkpoint and a strictly wider compatible cohort")
+    row = previous["history"][0]["candidates"][name]["best"]
+    _, columns = MATCHED_CANDIDATES[name]
+    strong = assess_scale(row["scores"], previous["baselines"]["forest"], columns)
+    if not row["passed"] or not all(all(checks.values()) for checks in strong.values()):
+        raise ValueError(f"{name} did not clear its matched promotion gates")
+    selected = source.parent / f"stage-0-{name.replace(':', '-')}.pt"
+    best = torch.load(selected, map_location="cpu", weights_only=True)
+    if best["config"] != previous_config or best["name"] != name:
+        raise ValueError("Selected weights do not belong to the matched run")
+    state = {key: previous[key] for key in ("calibration", "baselines", "diagnosis", "sanity", "routing", "unique_paths",
+                                          "unique_scenarios", "path_exposures", "target_exposures", "positive_exposures")}
+    # Four optimization passes reused one fixed set of path identities.
+    state.update(config=config, active=[name], stage=0, epoch=0, cursor=0, history=[],
+                 visits=dict.fromkeys(previous["visits"], 1),
+                 arms={name: {"model": best["model"], "best_score": None, "best": None, "stale": 0,
+                              "updates": row["updates"], "sum_loss": 0., "batches": 0, "curve": []}})
+    return state
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data"))
@@ -212,10 +266,15 @@ def main():
     parser.add_argument("--disk-mib", type=int, default=128)
     parser.add_argument("--pause-after-archives", type=int)
     parser.add_argument("--extend-quotas", action="store_true", help="Allow a strict extension of a saved quota prefix")
+    parser.add_argument("--matched", action="store_true", help="Compare all per-target architectures on one fixed cohort")
+    parser.add_argument("--promote-matched", type=Path, help="Continue from a completed matched run's progress checkpoint")
+    parser.add_argument("--candidate", choices=tuple(MATCHED_CANDIDATES))
     args = parser.parse_args()
     if (args.quotas != sorted(set(args.quotas)) or min(args.quotas) < 1 or args.epochs < 4
             or min(args.paths_per_scenario, args.hidden, args.threads, args.seconds, args.ram_mib, args.disk_mib) < 1
-            or (args.pause_after_archives is not None and args.pause_after_archives < 1)):
+            or (args.pause_after_archives is not None and args.pause_after_archives < 1)
+            or (args.matched and (len(args.quotas) != 1 or args.promote_matched))
+            or bool(args.promote_matched) != bool(args.candidate)):
         parser.error("Require increasing positive quotas, at least four epochs and positive resource limits")
     args.out.mkdir(parents=True, exist_ok=True)
     with campaign_lock(args.out / "progress.lock"):
@@ -237,15 +296,33 @@ def run(args, parser):
     rank = lambda p: sha256(f"{args.sampling_seed}:{p.relative_to(root).as_posix()}".encode()).digest()
     ranked = {size: sorted(archives, key=rank) for size, archives in sorted(groups.items())}
     stages = [[p for i in range(q) for archives in ranked.values() for p in archives[i:i+1]] for q in args.quotas]
+    candidates = MATCHED_CANDIDATES if args.matched else CANDIDATES
+    if args.promote_matched:
+        candidates = {args.candidate: MATCHED_CANDIDATES[args.candidate]}
     config = {key: getattr(args, key) for key in
               ("quotas", "epochs", "paths_per_scenario", "sampling_seed", "initialization_seed", "hidden", "threads")}
     config.update(schema=1, inventory=inventory_hash.hexdigest(), manifest=sha256(args.manifest.read_bytes()).hexdigest(),
                   torch=str(torch.__version__), limits=LIMITS, patience=PATIENCE, min_delta=MIN_DELTA,
-                  candidates=list(CANDIDATES), optimizer_lr=.003, scheduler_factor=.5)
+                  candidates=list(candidates), optimizer_lr=.003, scheduler_factor=.5)
+    if args.matched:
+        config["matched"] = True
+    if args.promote_matched:
+        config["promoted_from"] = {"path": args.promote_matched.as_posix(),
+                                   "sha256": sha256(args.promote_matched.read_bytes()).hexdigest(),
+                                   "candidate": args.candidate}
     checkpoint = args.out / "progress.pt"
     dev, dev_groups, scenarios = cached_development(args.data, args.manifest, args.development_cache)
     preparation = perf_counter() - start
     y, valid = [torch.cat([b[i] for b in dev]) for i in (2, 3)]
+    fixed = {}
+    if args.matched:
+        fitted_bytes = 0
+        for archive in stages[0]:
+            batches = list(visit_archive(archive, root, 0, args.paths_per_scenario, args.sampling_seed))
+            fitted_bytes += sum(t.numel() * t.element_size() for _, batch in batches for t in batch)
+            if fitted_bytes > args.ram_mib * 2**20 // 4:
+                parser.error("Fixed-cohort tensors exceed one quarter of the process memory budget")
+            fixed[archive] = batches
     if checkpoint.exists():
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != config:
@@ -254,15 +331,18 @@ def run(args, parser):
             if not args.extend_quotas or not extension or dict(config, quotas=previous) != state["config"]:
                 parser.error("Resume configuration or inventory changed")
             state["config"] = config
+    elif args.promote_matched:
+        state = promote_matched(args.promote_matched, args.candidate, config)
     else:
         # Use one archive per size for train-only calibration and reference
         # baselines, even if the first optimization tier is wider.
-        fit = [batch for archive in stages[0][:len(ranked)] for _, batch in visit_archive(
-            archive, root, 0, args.paths_per_scenario, args.sampling_seed)]
+        fit = ([batch for rows in fixed.values() for _, batch in rows] if fixed else
+               [batch for archive in stages[0][:len(ranked)] for _, batch in visit_archive(
+                   archive, root, 0, args.paths_per_scenario, args.sampling_seed)])
         calibration = fit_calibration(fit)
         control = [batch for batch in fit if (batch[2][:, 2] > 0).any()][:4] + fit[::max(1, len(fit)//4)][:4]
-        sanity_checks = {name: sanity(name, control, calibration, args.hidden, args.initialization_seed)
-                         for name in CANDIDATES}
+        sanity_checks = {name: sanity(arch, columns, control, calibration, args.hidden, args.initialization_seed)
+                         for name, (arch, columns) in candidates.items()}
         state = {"config": config, "calibration": calibration,
                  "baselines": train_baselines(fit, dev, calibration, y, valid, dev_groups, args.sampling_seed),
                  "diagnosis": diagnose(fit, calibration, args.hidden, args.initialization_seed),
@@ -270,12 +350,15 @@ def run(args, parser):
                  "stage": 0, "epoch": 0, "cursor": 0, "visits": {}, "arms": {}, "history": [], "routing": {},
                  "unique_paths": 0, "unique_scenarios": 0, "path_exposures": 0,
                  "target_exposures": [0, 0, 0], "positive_exposures": 0}
+        if fixed:
+            state["load_reference"] = load_reference(fit, dev, y, valid, dev_groups)
+            state["matched_archives"] = [archive.relative_to(root).as_posix() for archive in fixed]
         if not state["active"]:
             replace_saved(checkpoint, state)
     calibration = state["calibration"]
     arms = {}
     for name in state["active"]:
-        arch, _ = CANDIDATES[name]
+        arch, _ = candidates[name]
         torch.manual_seed(args.initialization_seed)
         model = build_candidate(arch, args.hidden, calibration)
         optimizer = torch.optim.AdamW(model.parameters(), lr=config["optimizer_lr"])
@@ -285,6 +368,7 @@ def run(args, parser):
                                                "sum_loss": 0., "batches": 0, "curve": []})
         if "model" in arm:
             model.load_state_dict(arm["model"])
+        if "optimizer" in arm:
             optimizer.load_state_dict(arm["optimizer"])
             scheduler.load_state_dict(arm["scheduler"])
     if "rng" in state:
@@ -316,6 +400,8 @@ def run(args, parser):
                       resources=resources(), active=state["active"],
                       scale_checks=state["scale_checks"], scale_limits=state["scale_limits"],
                       partial_curves={n: state["arms"][n]["curve"] for n in state["active"]})
+        if fixed:
+            report.update(load_reference=state["load_reference"], matched_archives=state["matched_archives"])
         temp = args.out / "summary.tmp"
         temp.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         temp.replace(args.out / "summary.json")
@@ -325,7 +411,7 @@ def run(args, parser):
         if state["history"] and args.quotas[state["stage"]] > 9 and str(state["stage"]) not in state["scale_checks"]:
             previous = state["history"][-1]["candidates"]
             checks = {name: assess_scale(previous[name]["best"]["scores"], state["baselines"]["forest"],
-                                         CANDIDATES[name][1]) for name in state["active"]}
+                                         candidates[name][1]) for name in state["active"]}
             state["scale_checks"][str(state["stage"])] = checks
             state["active"] = [name for name, result in checks.items() if all(
                 all(target.values()) for target in result.values())]
@@ -343,18 +429,19 @@ def run(args, parser):
             archive = archives[state["cursor"]]
             key = archive.relative_to(root).as_posix()
             visits = state["visits"].get(key, 0)
-            for meta, batch in visit_archive(archive, root, visits, args.paths_per_scenario, args.sampling_seed):
+            batches = fixed[archive] if fixed else visit_archive(archive, root, visits, args.paths_per_scenario, args.sampling_seed)
+            for meta, batch in batches:
                 paths = len(batch[2])
                 state["unique_scenarios"] += int(visits == 0)
                 state["path_exposures"] += paths
-                state["unique_paths"] += max(0, min(paths, meta["eligible"] - visits * paths))
+                state["unique_paths"] += paths * (visits == 0) if fixed else max(0, min(paths, meta["eligible"] - visits * paths))
                 state["routing"][meta["structure"] + ":" + meta["routing"]] = True
                 state["target_exposures"] = [a + b for a, b in zip(state["target_exposures"], batch[3].sum(0).tolist(), strict=True)]
                 state["positive_exposures"] += int(((batch[2][:, 2] > 0) & batch[3][:, 2]).sum())
                 for name in state["active"]:
                     model, optimizer, _ = arms[name]
                     model.train()
-                    loss = one_update(model, optimizer, batch, calibration, CANDIDATES[name][1])
+                    loss = one_update(model, optimizer, batch, calibration, candidates[name][1])
                     if loss is not None:
                         arm = state["arms"][name]
                         arm["sum_loss"] += loss
@@ -377,7 +464,7 @@ def run(args, parser):
                 pred = torch.cat([decode(model(standardized(x, calibration), edges), calibration) for x, edges, _, _ in dev])
             inference = perf_counter() - before
             scores = score(pred, y, valid, dev_groups)
-            obj, checks = assess(scores, state["baselines"]["mean"], state["baselines"]["median"], CANDIDATES[name][1])
+            obj, checks = assess(scores, state["baselines"]["mean"], state["baselines"]["median"], candidates[name][1])
             passed = all(all(item.values()) for item in checks.values())
             scheduler.step(obj)
             row = {"epoch": state["epoch"] + 1, "objective": obj, "checks": checks, "passed": passed,
@@ -399,7 +486,7 @@ def run(args, parser):
                 arm["stale"] += 1
         state["epoch"] += 1
         state["cursor"] = 0
-        if state["epoch"] >= args.epochs or (state["epoch"] >= 4 and
+        if state["epoch"] >= args.epochs or (not fixed and state["epoch"] >= 4 and
                 all(state["arms"][n]["stale"] >= PATIENCE for n in state["active"])):
             survivors = []
             decisions = {}

@@ -1,0 +1,774 @@
+{
+  "matched_paths": 5400,
+  "scenarios_per_run": 450,
+  "archive_overlap": {
+    "20261213:20261217": 0
+  },
+  "targets": {
+    "delay": [
+      {
+        "architecture": "GraphSAGE",
+        "mae_mean": 0.062481677159667015,
+        "mae_sd": 0.015917487007453976,
+        "passed_both_cohorts": true,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.07373704016208649,
+              "rmse": 0.1672770082950592,
+              "bias": -0.03734200447797775,
+              "p95": 0.3937445282936096
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.15531912446022034,
+              "rmse": 0.2553584575653076,
+              "bias": -0.049176380038261414,
+              "p95": 0.6164271831512451
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.3053274997510016
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.05122631415724754,
+              "rmse": 0.10552854090929031,
+              "bias": 0.004266757983714342,
+              "p95": 0.21119222044944763
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.16398699581623077,
+              "rmse": 0.26953640580177307,
+              "bias": -0.048528075218200684,
+              "p95": 0.6442015767097473
+            },
+            "epoch": 3,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.3475886001251638
+          }
+        ]
+      },
+      {
+        "architecture": "ChebNet",
+        "mae_mean": 0.06518611498177052,
+        "mae_sd": 0.006725823061326821,
+        "passed_both_cohorts": true,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.060430239886045456,
+              "rmse": 0.13196150958538055,
+              "bias": -0.0010353514226153493,
+              "p95": 0.24437834322452545
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.15531912446022034,
+              "rmse": 0.2553584575653076,
+              "bias": -0.049176380038261414,
+              "p95": 0.6164271831512451
+            },
+            "epoch": 2,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.5358903999440372
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.06994199007749557,
+              "rmse": 0.145621195435524,
+              "bias": 0.042256347835063934,
+              "p95": 0.3219808340072632
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.16398699581623077,
+              "rmse": 0.26953640580177307,
+              "bias": -0.048528075218200684,
+              "p95": 0.6442015767097473
+            },
+            "epoch": 1,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.3831000002101064
+          }
+        ]
+      },
+      {
+        "architecture": "RouteGRU",
+        "mae_mean": 0.07220461592078209,
+        "mae_sd": 0.0017902558791290542,
+        "passed_both_cohorts": true,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.07093871384859085,
+              "rmse": 0.17284223437309265,
+              "bias": -0.05584673956036568,
+              "p95": 0.37963661551475525
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.15531912446022034,
+              "rmse": 0.2553584575653076,
+              "bias": -0.049176380038261414,
+              "p95": 0.6164271831512451
+            },
+            "epoch": 2,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.172961300238967
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.07347051799297333,
+              "rmse": 0.1662834733724594,
+              "bias": -0.019374176859855652,
+              "p95": 0.3629240095615387
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.16398699581623077,
+              "rmse": 0.26953640580177307,
+              "bias": -0.048528075218200684,
+              "p95": 0.6442015767097473
+            },
+            "epoch": 1,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.1338814999908209
+          }
+        ]
+      },
+      {
+        "architecture": "ResGatedGCN",
+        "mae_mean": 0.09442540258169174,
+        "mae_sd": 0.007555960560487549,
+        "passed_both_cohorts": true,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.0997682735323906,
+              "rmse": 0.21527552604675293,
+              "bias": -0.06399828940629959,
+              "p95": 0.5399606227874756
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.15531912446022034,
+              "rmse": 0.2553584575653076,
+              "bias": -0.049176380038261414,
+              "p95": 0.6164271831512451
+            },
+            "epoch": 3,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.0134250996634364
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.08908253163099289,
+              "rmse": 0.21039098501205444,
+              "bias": -0.07329462468624115,
+              "p95": 0.5197020173072815
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.16398699581623077,
+              "rmse": 0.26953640580177307,
+              "bias": -0.048528075218200684,
+              "p95": 0.6442015767097473
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.9652864001691341
+          }
+        ]
+      },
+      {
+        "architecture": "GraphTransformer",
+        "mae_mean": 0.12642016261816025,
+        "mae_sd": 0.0381954234123158,
+        "passed_both_cohorts": false,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.09941191971302032,
+              "rmse": 0.21163439750671387,
+              "bias": -0.06154480576515198,
+              "p95": 0.5121373534202576
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.15531912446022034,
+              "rmse": 0.2553584575653076,
+              "bias": -0.049176380038261414,
+              "p95": 0.6164271831512451
+            },
+            "epoch": 1,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 6.033471500035375
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.15342840552330017,
+              "rmse": 0.24430213868618011,
+              "bias": 0.030485093593597412,
+              "p95": 0.5554917454719543
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.16398699581623077,
+              "rmse": 0.26953640580177307,
+              "bias": -0.048528075218200684,
+              "p95": 0.6442015767097473
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": false,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 5.493542899843305
+          }
+        ]
+      }
+    ],
+    "delay_variance": [
+      {
+        "architecture": "ChebNet",
+        "mae_mean": 0.022942135110497475,
+        "mae_sd": 0.0012704535280881341,
+        "passed_both_cohorts": true,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.02384048141539097,
+              "rmse": 0.07652907073497772,
+              "bias": -0.018853899091482162,
+              "p95": 0.13866214454174042
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.027541952207684517,
+              "rmse": 0.06220095977187157,
+              "bias": -0.0169239342212677,
+              "p95": 0.14414304494857788
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.8814948000945151
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.02204378880560398,
+              "rmse": 0.07060045748949051,
+              "bias": -0.01879037357866764,
+              "p95": 0.12220878899097443
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.02949570119380951,
+              "rmse": 0.06791117042303085,
+              "bias": -0.01669428125023842,
+              "p95": 0.1459997147321701
+            },
+            "epoch": 2,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.45492920000106096
+          }
+        ]
+      },
+      {
+        "architecture": "RouteGRU",
+        "mae_mean": 0.022583480924367905,
+        "mae_sd": 0.0003525689245057563,
+        "passed_both_cohorts": false,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.022832784801721573,
+              "rmse": 0.07630089670419693,
+              "bias": -0.019190160557627678,
+              "p95": 0.1418299525976181
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.027541952207684517,
+              "rmse": 0.06220095977187157,
+              "bias": -0.0169239342212677,
+              "p95": 0.14414304494857788
+            },
+            "epoch": 2,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": false,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.473938999697566
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.022334177047014236,
+              "rmse": 0.0698789730668068,
+              "bias": -0.01759854145348072,
+              "p95": 0.12660887837409973
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.02949570119380951,
+              "rmse": 0.06791117042303085,
+              "bias": -0.01669428125023842,
+              "p95": 0.1459997147321701
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.6875155000016093
+          }
+        ]
+      },
+      {
+        "architecture": "ResGatedGCN",
+        "mae_mean": 0.02344121690839529,
+        "mae_sd": 0.0045248079478776414,
+        "passed_both_cohorts": false,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.026640739291906357,
+              "rmse": 0.08219043910503387,
+              "bias": -0.02427884377539158,
+              "p95": 0.1606634557247162
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.027541952207684517,
+              "rmse": 0.06220095977187157,
+              "bias": -0.0169239342212677,
+              "p95": 0.14414304494857788
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": false,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": false,
+              "tail": false,
+              "over_six_hops": false,
+              "at_or_above_capacity": false,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 1.147358600050211
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.020241694524884224,
+              "rmse": 0.0710226520895958,
+              "bias": -0.017542274668812752,
+              "p95": 0.1199016347527504
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.02949570119380951,
+              "rmse": 0.06791117042303085,
+              "bias": -0.01669428125023842,
+              "p95": 0.1459997147321701
+            },
+            "epoch": 2,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.8155148001387715
+          }
+        ]
+      },
+      {
+        "architecture": "GraphTransformer",
+        "mae_mean": 0.024883379228413105,
+        "mae_sd": 0.002582997269859476,
+        "passed_both_cohorts": false,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.02670983411371708,
+              "rmse": 0.08111424744129181,
+              "bias": -0.023986825719475746,
+              "p95": 0.16057470440864563
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.027541952207684517,
+              "rmse": 0.06220095977187157,
+              "bias": -0.0169239342212677,
+              "p95": 0.14414304494857788
+            },
+            "epoch": 3,
+            "development_checks": {
+              "overall": true,
+              "bias": false,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": false,
+              "tail": false,
+              "over_six_hops": false,
+              "at_or_above_capacity": false,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 5.253653000108898
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.02305692434310913,
+              "rmse": 0.07689542323350906,
+              "bias": -0.02155432105064392,
+              "p95": 0.14248013496398926
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.02949570119380951,
+              "rmse": 0.06791117042303085,
+              "bias": -0.01669428125023842,
+              "p95": 0.1459997147321701
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 5.09702830016613
+          }
+        ]
+      },
+      {
+        "architecture": "GraphSAGE",
+        "mae_mean": 0.025516671128571033,
+        "mae_sd": 0.004262019713234185,
+        "passed_both_cohorts": false,
+        "runs": [
+          {
+            "seed": 20261213,
+            "model": {
+              "n": 648,
+              "mae": 0.02853037416934967,
+              "rmse": 0.08099552989006042,
+              "bias": -0.021539825946092606,
+              "p95": 0.162652850151062
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.027541952207684517,
+              "rmse": 0.06220095977187157,
+              "bias": -0.0169239342212677,
+              "p95": 0.14414304494857788
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": false,
+              "tail": false,
+              "over_six_hops": false,
+              "at_or_above_capacity": false,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.2503194999881089
+          },
+          {
+            "seed": 20261217,
+            "model": {
+              "n": 648,
+              "mae": 0.022502968087792397,
+              "rmse": 0.06894871592521667,
+              "bias": -0.013990589417517185,
+              "p95": 0.11213935911655426
+            },
+            "forest": {
+              "n": 648,
+              "mae": 0.02949570119380951,
+              "rmse": 0.06791117042303085,
+              "bias": -0.01669428125023842,
+              "p95": 0.1459997147321701
+            },
+            "epoch": 4,
+            "development_checks": {
+              "overall": true,
+              "bias": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "strong_baseline_checks": {
+              "overall": true,
+              "tail": true,
+              "over_six_hops": true,
+              "at_or_above_capacity": true,
+              "at_least_200_nodes": true
+            },
+            "inference_seconds": 0.3149162996560335
+          }
+        ]
+      }
+    ]
+  },
+  "deployment_ready": false
+}
