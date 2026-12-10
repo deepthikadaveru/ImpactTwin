@@ -1,5 +1,7 @@
 # Restartable train-only campaign prototype
 
+[Quality-driven follow-up from `460bbdf`](quality.md) documents the bias diagnosis, matched architecture screen, automatic advancement and remaining barriers to a final fit.
+
 The [requirements matrix](../../REQUIREMENTS_TRACEABILITY.md) still governs supported outputs. This milestone tests continuation and data flow with a shared-topology GraphSAGE probe. It makes no architecture selection. Comparisons still need the existing four architectures, traditional baselines for each target, and a network-specific reference where feasible. [Earlier architecture evidence](../gnnet-4032/README.md)
 
 ## Run and resume

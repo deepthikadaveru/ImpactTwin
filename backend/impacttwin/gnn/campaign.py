@@ -1,4 +1,5 @@
 """Train-only scenario batches and checkpointable multi-target optimization."""
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -12,13 +13,14 @@ from .models import build_model
 TARGETS = ("delay", "delay_variance", "drop_fraction")
 # Fixed numerical transforms, with no fitted statistics or validation inputs.
 LOG_FEATURES = (5, 6, 10, 11, 12, 13, 15)
+_campaign_routes = lru_cache(maxsize=64)(_read_route_file)
 
 
 def make_batch(meta, data, ordinals):
     graph = _topology(data["graph_path"])
     if data["override_path"] is not None:
         graph = _with_bandwidth_overrides(graph, data["override_path"])
-    routes = _read_route_file(data["route_path"], meta["n"])
+    routes = _campaign_routes(data["route_path"], meta["n"])
     scenario = _scenario_load(graph, routes, data["traffic_rows"])
     features = []
     for ordinal in ordinals:

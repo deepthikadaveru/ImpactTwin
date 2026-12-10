@@ -27,7 +27,7 @@ def _scaled_laplacian(x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor
     With lambda_max(L_norm) approximated by 2, L_tilde = L_norm - I = -D^-1/2 A D^-1/2.
     Isolated nodes yield a zero row/column rather than NaNs.
     """
-    n = x.size(0)
+    n = x.size(-2)
     adjacency = torch.zeros((n, n), device=x.device, dtype=x.dtype)
     if edge_index.numel():
         src, dst = edge_index[0].long(), edge_index[1].long()
@@ -72,41 +72,42 @@ class ChebNet(nn.Module):
         laplacian = _scaled_laplacian(x, edge_index)
         h=F.dropout(self.c1(x,edge_index,laplacian),self.drop,training=self.training)
         h=self.c2(h,edge_index,laplacian if h.dtype == laplacian.dtype else None)
-        return self.head(torch.cat([h.mean(0),h.max(0).values],dim=-1)).reshape(())
+        return self.head(torch.cat([h.mean(-2),h.max(-2).values],dim=-1)).squeeze(-1)
 
 class ResGatedLayer(nn.Module):
     def __init__(self,in_dim,out_dim):
         super().__init__(); self.src=nn.Linear(in_dim,out_dim); self.gate=nn.Linear(in_dim*2,out_dim); self.update=nn.Sequential(nn.Linear(out_dim,out_dim),nn.GELU(),nn.Linear(out_dim,out_dim)); self.skip=nn.Linear(in_dim,out_dim); self.norm=nn.LayerNorm(out_dim)
     def forward(self,x,edge_index):
-        n=x.size(0); agg=torch.zeros((n,self.skip.out_features),device=x.device,dtype=x.dtype); den=torch.zeros((n,self.skip.out_features),device=x.device,dtype=x.dtype)
+        agg=x.new_zeros((*x.shape[:-1],self.skip.out_features)); den=torch.zeros_like(agg)
         if edge_index.numel():
-            s,d=edge_index[0].long(),edge_index[1].long(); g=torch.sigmoid(self.gate(torch.cat([x[s],x[d]],-1))); msg=self.src(x[s])*g; agg.index_add_(0,d,msg); den.index_add_(0,d,g)
+            s,d=edge_index[0].long(),edge_index[1].long(); source=x.index_select(-2,s); dest=x.index_select(-2,d); g=torch.sigmoid(self.gate(torch.cat([source,dest],-1))); msg=self.src(source)*g; agg.index_add_(-2,d,msg); den.index_add_(-2,d,g)
         agg=agg/den.clamp_min(1e-6); return F.gelu(self.norm(self.skip(x)+self.update(agg)))
 class ResGatedGCN(nn.Module):
     def __init__(self,in_dim,hidden=64,dropout=.15):
         super().__init__(); self.l1=ResGatedLayer(in_dim,hidden); self.l2=ResGatedLayer(hidden,hidden); self.drop=dropout; self.head=nn.Sequential(nn.Linear(hidden*2,hidden),nn.GELU(),nn.Dropout(dropout),nn.Linear(hidden,1))
     def forward(self,x,edge_index):
         h=F.dropout(self.l1(x,edge_index),self.drop,training=self.training); h=self.l2(h,edge_index)
-        return self.head(torch.cat([h.mean(0),h.max(0).values],dim=-1)).reshape(())
+        return self.head(torch.cat([h.mean(-2),h.max(-2).values],dim=-1)).squeeze(-1)
 
 class GraphAttentionLayer(nn.Module):
     """Multi-head scaled dot-product attention masked to graph neighbors."""
     def __init__(self,in_dim,out_dim,heads=4):
         super().__init__(); self.heads=heads; self.dk=out_dim; self.q=nn.Linear(in_dim,heads*out_dim); self.k=nn.Linear(in_dim,heads*out_dim); self.v=nn.Linear(in_dim,heads*out_dim); self.out=nn.Linear(heads*out_dim,out_dim); self.skip=nn.Linear(in_dim,out_dim); self.norm=nn.LayerNorm(out_dim)
     def forward(self,x,edge_index):
-        n=x.size(0); h=self.heads; d=self.dk
-        q=self.q(x).view(n,h,d); k=self.k(x).view(n,h,d); v=self.v(x).view(n,h,d)
+        n=x.size(-2); h=self.heads; d=self.dk
+        shape=(*x.shape[:-1],h,d)
+        q=self.q(x).view(shape); k=self.k(x).view(shape); v=self.v(x).view(shape)
         mask=torch.eye(n,dtype=torch.bool,device=x.device)
         if edge_index.numel(): mask[edge_index[0].long(),edge_index[1].long()]=True
-        scores=torch.einsum('ihd,jhd->hij',q,k)/(d**.5); scores=scores.masked_fill(~mask.unsqueeze(0),torch.finfo(scores.dtype).min)
-        attn=torch.softmax(scores,dim=-1); z=torch.einsum('hij,jhd->ihd',attn,v).reshape(n,h*d)
+        scores=torch.einsum('...ihd,...jhd->...hij',q,k)/(d**.5); scores=scores.masked_fill(~mask,torch.finfo(scores.dtype).min)
+        attn=torch.softmax(scores,dim=-1); z=torch.einsum('...hij,...jhd->...ihd',attn,v).reshape(*x.shape[:-1],h*d)
         return F.gelu(self.norm(self.skip(x)+self.out(z)))
 class GraphTransformer(nn.Module):
     def __init__(self,in_dim,hidden=32,dropout=.15):
         super().__init__(); self.t1=GraphAttentionLayer(in_dim,hidden,4); self.t2=GraphAttentionLayer(hidden,hidden,4); self.drop=dropout; self.head=nn.Sequential(nn.Linear(hidden*2,hidden),nn.GELU(),nn.Dropout(dropout),nn.Linear(hidden,1))
     def forward(self,x,edge_index):
         h=F.dropout(self.t1(x,edge_index),self.drop,training=self.training); h=self.t2(h,edge_index)
-        return self.head(torch.cat([h.mean(0),h.max(0).values],dim=-1)).reshape(())
+        return self.head(torch.cat([h.mean(-2),h.max(-2).values],dim=-1)).squeeze(-1)
 
 MODEL_REGISTRY={"GraphSAGE":GraphSAGE,"ChebNet":ChebNet,"ResGatedGCN":ResGatedGCN,"GraphTransformer":GraphTransformer}
 def build_model(name: str, in_dim: int, hidden: int=64, dropout: float=.15):

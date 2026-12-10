@@ -1,3 +1,11 @@
+# Quality-driven GNNet campaign (2026-12-10)
+
+- Base `460bbdf` with zero divergence from the existing feature branch. The [quality campaign report](docs/experiments/gnnet-campaign/quality.md) records exact commands, checkpoint and promotion rules, architecture comparisons, actual resources, learning curves and coverage.
+- Verified target and route alignment against official DataNet on 72 training paths in six archives. Checked transform round-trips, masked gradients, target-specific updates, and batched-versus-serial predictions and gradients. The old zero-logit outputs were 1, 1 and .5. Train-calibrated starts and zero-aware loss removed the large positive biases. Both seeds matched on one train schedule and the frozen 966-path development benchmark.
+- Completed three nested tiers and 117,000 unique path exposures per seed from 1,350 training scenarios and 388 topology–routing pairs. Delay and variance beat the frozen forest overall. Neural drop fraction lagged the forest and the one-feature load reference. No shared architecture was robust across both seeds and all gates.
+- Seed 10 paused at archive two, resumed and finished. Seed 11 completed continuously. The stricter scale gate blocked neural loss and advanced delay and variance to quota 37 in a standalone, capped process. The committed receipt records 188,100 distinct paths, 5,550 scenarios and all 408 routing pairs. Final test labels were not opened. Full-population exposure, independent evaluation, lab transfer and remaining mandatory output heads are pending.
+- `.\.venv\Scripts\python.exe -m pytest -q` passed 53 tests with the existing Starlette/httpx warning. The quality suite verifies interrupted and uninterrupted controller progression and bitwise-matching final tensors. Next, compare per-target architectures and configuration-aware baselines at matched fit budgets on an independent sampling seed, then apply coverage and sufficiency gates before any final test evaluation.
+
 # Restartable multi-target engineering campaign (2026-12-10)
 
 - Base `329857a`; fetched origin and verified zero divergence. The original specification gap remains in [requirements traceability](docs/REQUIREMENTS_TRACEABILITY.md).
