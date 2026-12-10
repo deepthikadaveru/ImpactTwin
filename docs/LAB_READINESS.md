@@ -36,3 +36,7 @@ User terminal confirms Debian 13.5, systemd and native Docker Engine 29.10.1 wit
 ## Operational baseline (2026-12-10)
 
 User terminal evidence: Containerlab 0.83.0; FRR 10.2.1 image built; five running containers; 12 Full neighbor entries; all five effective configurations inspected; R1 to R5 installed ECMP via 10.0.12.2 and 10.0.13.2 (metric 30). Five-packet R1→R5 probe returned 5/5 with RTT min/avg/max .083/.170/.318 ms. All 20 directed loopback ping commands succeeded; per-pair loss was not recorded. Adding vtysh.conf inside the containers removed both warnings on the observed R1 show running-config. The permanent image and passive-loopback syntax cleanup is pending a clean rebuild and deployment check. Do not conflate current live container state with the new committed configuration. Controlled change, restored routes, repeated measurements and application integration remain pending.
+
+## First intervention (2026-12-10)
+
+User terminal confirmed the first R1 eth1 cost 10→50→10 trial: R1's installed OSPF next hops to R5 changed from two to one (via R3) and returned to both; metric 30 throughout. Three 30-packet ICMP probes returned 90/90 total, reported average RTT .174/.161/.142 ms. [Transcribed per-packet receipt](experiments/lab/first-cost-change.json). This matches the manually calculated routing expectation, not an executed API or GNN prediction. No causal RTT improvement, full-network restoration, interface cost readback, convergence timing, or model accuracy established.

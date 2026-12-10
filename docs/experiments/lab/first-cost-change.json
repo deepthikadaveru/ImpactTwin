@@ -1,0 +1,168 @@
+{
+  "date": "2026-12-10",
+  "provenance": "User-pasted local Debian terminal output; transcribed, not independently executed by browser ChatGPT",
+  "source": "10.255.0.1",
+  "destination": "10.255.0.5",
+  "intervention": "R1 eth1 outgoing OSPF cost 10 to 50 to 10",
+  "probe": {
+    "protocol": "ICMP echo",
+    "payload_bytes": 56,
+    "count": 30,
+    "interval_seconds": 0.2,
+    "command": "ping -I 10.255.0.1 -c 30 -i 0.2 10.255.0.5",
+    "post_change_wait_seconds": 10
+  },
+  "phases": [
+    {
+      "phase": "baseline",
+      "commanded_cost": 10,
+      "next_hops": [
+        "10.0.12.2",
+        "10.0.13.2"
+      ],
+      "metric": 30,
+      "transmitted": 30,
+      "received": 30,
+      "reported_rtt_ms": {
+        "min": 0.077,
+        "mean": 0.174,
+        "max": 1.021
+      },
+      "samples_ms": [
+        1.021,
+        0.137,
+        0.147,
+        0.102,
+        0.16,
+        0.238,
+        0.133,
+        0.265,
+        0.1,
+        0.079,
+        0.127,
+        0.136,
+        0.182,
+        0.111,
+        0.17,
+        0.102,
+        0.14,
+        0.13,
+        0.127,
+        0.234,
+        0.077,
+        0.078,
+        0.13,
+        0.088,
+        0.113,
+        0.409,
+        0.17,
+        0.093,
+        0.082,
+        0.162
+      ]
+    },
+    {
+      "phase": "changed",
+      "commanded_cost": 50,
+      "next_hops": [
+        "10.0.13.2"
+      ],
+      "metric": 30,
+      "transmitted": 30,
+      "received": 30,
+      "reported_rtt_ms": {
+        "min": 0.081,
+        "mean": 0.161,
+        "max": 0.78
+      },
+      "samples_ms": [
+        0.13,
+        0.093,
+        0.107,
+        0.09,
+        0.088,
+        0.235,
+        0.138,
+        0.172,
+        0.125,
+        0.131,
+        0.101,
+        0.253,
+        0.102,
+        0.081,
+        0.15,
+        0.126,
+        0.104,
+        0.095,
+        0.115,
+        0.183,
+        0.78,
+        0.255,
+        0.09,
+        0.108,
+        0.17,
+        0.126,
+        0.148,
+        0.222,
+        0.186,
+        0.14
+      ]
+    },
+    {
+      "phase": "restored",
+      "commanded_cost": 10,
+      "next_hops": [
+        "10.0.12.2",
+        "10.0.13.2"
+      ],
+      "metric": 30,
+      "transmitted": 30,
+      "received": 30,
+      "reported_rtt_ms": {
+        "min": 0.073,
+        "mean": 0.142,
+        "max": 0.373
+      },
+      "samples_ms": [
+        0.194,
+        0.128,
+        0.078,
+        0.09,
+        0.104,
+        0.094,
+        0.089,
+        0.203,
+        0.14,
+        0.126,
+        0.076,
+        0.115,
+        0.131,
+        0.288,
+        0.08,
+        0.214,
+        0.137,
+        0.121,
+        0.154,
+        0.147,
+        0.152,
+        0.088,
+        0.107,
+        0.203,
+        0.131,
+        0.073,
+        0.122,
+        0.136,
+        0.373,
+        0.187
+      ]
+    }
+  ],
+  "limitations": [
+    "Single trial, no sham controls or background traffic measurement",
+    "R1 next hops only; full network route restoration and interface cost readback not captured",
+    "RTT is not GNNet one-way simulator delay",
+    "No measured convergence time; route snapshots taken after 10-second waits",
+    "No GNN inference or API invocation performed",
+    "Live containers used temporary vtysh.conf fix; permanent rebuild pending"
+  ]
+}

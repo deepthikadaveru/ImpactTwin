@@ -1,3 +1,8 @@
+# First controlled OSPF intervention (2026-12-10)
+
+- User terminal confirmed the first R1 eth1 cost 10→50→10 trial: R1's installed OSPF next hops to R5 changed from two to one (via R3) and returned to both; metric 30 throughout. Three 30-packet ICMP probes returned 90/90 total, reported average RTT .174/.161/.142 ms. [Transcribed per-packet receipt](docs/experiments/lab/first-cost-change.json). This matches the manually calculated routing expectation, not an executed API or GNN prediction. No causal RTT improvement, full-network restoration, interface cost readback, convergence timing, or model accuracy established.
+- Next: verify restored cost and all route/neighbor state, rebuild permanent FRR cleanup, implement bounded collector with checked baseline, convergence polling, restoration verification and evidence persistence. Repeat sham and intervention trials, then integrate deterministic API and measurement UI. No training or tests executed by browser ChatGPT.
+
 # Operational OSPF lab baseline (2026-12-10)
 
 - User terminal verified Containerlab 0.83.0, successful FRR 10.2.1 image build (279 MB reported disk usage), five running routers, all 12 directed neighbor entries Full, and effective IPv4/OSPF configurations for all five nodes. R1 installed both equal-cost next hops to R5 at metric 30. R1-to-R5 five-packet probe returned 5/5, RTT min/avg/max .083/.170/.318 ms. These are connectivity smoke results, not performance validation.
