@@ -1,3 +1,8 @@
+# Lab runtime and image registry correction (2026-12-10)
+
+- User terminal confirmed Debian 13.5 under WSL2, systemd, native Docker Engine 29.10.1 and successful `hello-world` execution. The local FRR image build failed resolving `docker.io/frrouting/frr:10.2.1`.
+- Corrected the base image registry to `quay.io/frrouting/frr:10.2.1`, retaining the existing pinned version. [Official FRR release](https://frrouting.org/release/10.2.1/); official release page documents the registry migration from 8.4.2 onward. No image pull or build was executed remotely. Containerlab version, image digest, build, startup and routing remain to be verified locally.
+
 # Digital twin handoff and startup binding (2026-12-10)
 
 - Base `68b0f03`; user reported a clean synchronized local branch. Browser ChatGPT inspected the remote topology, Dockerfile, daemon settings and all five router configuration identities, then prepared explicit read-only per-node FRR configuration bindings. Six link definitions are unchanged. Local runtime startup and permissions remain unverified; see [lab readiness](docs/LAB_READINESS.md).
