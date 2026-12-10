@@ -140,7 +140,7 @@ def _traffic_audit(line, npaths):
     return float(prefix), rate, packet, kinds, sizes
 
 
-def iter_archive(archive, root, selected=None):
+def iter_archive(archive, root, selected=None, *, training_inputs=False):
     """Yield one scenario at a time. No path feature matrix or graph is serialized."""
     rows = _archive_members(archive)
     for index, (reference, status, traffic, results) in enumerate(zip(*(rows[key] for key in MEMBERS), strict=True)):
@@ -184,7 +184,12 @@ def iter_archive(archive, root, selected=None):
                     "active": int(active.sum()), "eligible": len(indices), "override": bool(override),
                     "mean_hops": float(paths["hops"].mean()) if len(indices) else None,
                     "min_capacity": float(capacity.min()), "max_load_ratio": float(loads.max())}
-        yield metadata, {**paths, "capacity": capacity, "link_load_ratio": loads}
+        values = {**paths, "capacity": capacity, "link_load_ratio": loads}
+        if training_inputs:
+            values.update(graph_path=graph_path, route_path=route_path,
+                          override_path=archive.parent / "links_bw" / override[0] if override else None,
+                          traffic_rows=np.column_stack((rate, packet)), target_rows=labels[indices])
+        yield metadata, values
 
 
 class Summary:

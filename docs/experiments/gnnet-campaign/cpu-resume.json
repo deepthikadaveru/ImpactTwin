@@ -1,0 +1,41 @@
+{
+  "status": "engineering_schedule_finished",
+  "deployment_ready": false,
+  "config": {
+    "inventory_path_size_sha256": "6bc614df25062e48ee0460a4bed06eaaf1816adacc627dedeef9395cdeb7de88",
+    "quotas": [
+      1,
+      2
+    ],
+    "paths_per_scenario": 12,
+    "seed": 20261209,
+    "hidden": 8,
+    "threads": 1,
+    "torch_version": "2.15.0+cpu",
+    "targets": [
+      "delay",
+      "delay_variance",
+      "drop_fraction"
+    ],
+    "learning_rate": 0.001,
+    "scheduler_step": 1000,
+    "scheduler_gamma": 0.9
+  },
+  "completed_archive_stages": 2,
+  "next_archive": 0,
+  "updates": 450,
+  "path_exposures": 5400,
+  "unique_paths": 5400,
+  "unique_scenarios": 300,
+  "routing_pairs": 216,
+  "valid_target_exposures": {
+    "delay": 5400,
+    "delay_variance": 5400,
+    "drop_fraction": 5400
+  },
+  "invocation_wall_seconds": 12.920721400063485,
+  "checkpoint_bytes": 75783,
+  "quality_gates": "not_evaluated",
+  "resume_verified_after_archives": 7,
+  "archive_input_scope": "official train only"
+}

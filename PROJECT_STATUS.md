@@ -1,3 +1,11 @@
+# Restartable multi-target engineering campaign (2026-12-10)
+
+- Base `329857a`; fetched origin and verified zero divergence. The original specification gap remains in [requirements traceability](docs/REQUIREMENTS_TRACEABILITY.md).
+- Ran `.\.venv\Scripts\python.exe scripts/train_gnnet_campaign.py --out <run> --archives-per-size 1 2` continuously and with `--stop-after-archives 7` followed by the same command without the stop option. Measured 450 successful vectorized scenario updates, 5,400 unique paths and valid labels per target, 300 unique scenarios and 216 topology–routing pairs. Uninterrupted wall time 12.92 s on one CPU thread; checkpoint 75,783 bytes. Bitwise parity held for weights, optimizer, scheduler, Torch RNG, and exposure/cursor state. Pause/restart validation is at an archive boundary; a partial archive is replayed.
+- Ran `.\.venv\Scripts\python.exe scripts/evaluate_gnnet_campaign.py --checkpoint <run>/campaign.pt --out docs/experiments/gnnet-campaign/development.json`. Scored 966 frozen-manifest development paths in 51.65 s. Core MAE (648 paths) delay .7283, variance .8932 and drop fraction .4317; strong positive bias across all three. The plateau/acceptance controller, automatic architecture selection and exhaustive fit are still pending. The command produces an engineering checkpoint only. Official final test labels remained closed.
+- `.\.venv\Scripts\python.exe -m pytest -q` with one-thread BLAS returned 45 passed, one existing Starlette/httpx warning in 6.56 s. Regressions cover masked NaNs, output dimensions and restored scheduler transitions. `git diff --check` passed.
+- Next: diagnose multi-target bias against train-only baselines and separate-target controls, then wire stage-level validation, best-checkpoint selection and predeclared quality gates. See [campaign evidence and commands](docs/experiments/gnnet-campaign/README.md). Keep full eligible exposure as the training objective subject to measured feasibility; current throughput is a bounded measurement.
+
 # Requirements, target census and architecture prototype (2026-12-10)
 
 - Preserved the previous constrained-sampling and development milestone as `6c34b18`, pushed to `fix/research-validity-and-data-quality`. The new work builds on that commit.
