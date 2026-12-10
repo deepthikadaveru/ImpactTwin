@@ -20,3 +20,15 @@ Inspect local availability and instructions for Taste Skill, Web Design Guidelin
 3. Usable change review and before/after views with real values.
 4. Visual refinement and responsive/accessibility verification.
 Do not make deployment or accuracy claims based on a polished mockup. See [requirements](REQUIREMENTS_TRACEABILITY.md) and [lab readiness](LAB_READINESS.md).
+
+## Verified change-review slice (2026-12-10)
+
+The Digital twin workspace now shows a fixed-position topology for the five-router lab, with keyboard-selectable directed routes, trial and phase controls, changed-link and node cues, and a route evidence inspector. It charts the actual individual ICMP replies on a shared scale and explains the loss of next-hop choice. Predictions, congestion telemetry and confidence are explicitly unavailable for these trials. Previewing other proposed network configurations and starting trials from the UI are future integrations. Nautobot's intended-state and verification workflow informed the inspector hierarchy. [Nautobot capabilities](https://networktocode.com/nautobot/)
+
+Taste Skill, Web Design Guidelines, Awesome Design and Image to Code were not installed in the checked local skills catalogs. The Playwright Test CLI was run locally with a temporary test dependency and installed Chrome after reviewing its command instructions. The rendered app passed two browser tests, including desktop and 390 px mobile, keyboard phase activation, a different directed route, and labelled empty and request-failure cases. Screenshots are in local `data/processed/lab/playwright-final`. [Playwright CLI manual](https://playwright.dev/docs/test-cli)
+
+```powershell
+Set-Location frontend
+npm install --no-save --no-audit --no-fund --package-lock=false @playwright/test
+npx --no-install playwright test tests/change-workspace.spec.ts --workers=1 --output=../data/processed/lab/playwright-final --reporter=line
+```

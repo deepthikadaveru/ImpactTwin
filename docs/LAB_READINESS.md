@@ -40,3 +40,9 @@ User terminal evidence: Containerlab 0.83.0; FRR 10.2.1 image built; five runnin
 ## First intervention (2026-12-10)
 
 User terminal confirmed the first R1 eth1 cost 10→50→10 trial: R1's installed OSPF next hops to R5 changed from two to one (via R3) and returned to both; metric 30 throughout. Three 30-packet ICMP probes returned 90/90 total, reported average RTT .174/.161/.142 ms. [Transcribed per-packet receipt](experiments/lab/first-cost-change.json). This matches the manually calculated routing expectation, not an executed API or GNN prediction. No causal RTT improvement, full-network restoration, interface cost readback, convergence timing, or model accuracy established.
+
+## Rebuilt and automated verification (2026-12-10)
+
+Native Docker 29.10.1 in Debian used the local Unix socket. A clean `docker build --no-cache --pull=false -t impacttwin/frr:1.0 /mnt/d/ImpactTwin/lab/frr` and `containerlab redeploy --topo /mnt/d/ImpactTwin/lab/topology.clab.yml --timeout 90s` rebuilt and redeployed the five-router lab. All containers used image `sha256:cee1ac55b74d3f328d7d6c66832fe74530a823a301cad4b902790dd400af898e`. All five running configs showed the intended hostname, OSPF router ID and one passive loopback without warnings in the captured command output. The runner confirmed 12 Full entries, 20 installed directed loopback routes and all 20 loopback probes before the interventions.
+
+Windows API startup can opt in with `LAB_WSL_DISTRO=Debian`. It invokes the native Docker CLI through local WSL as root and pins the Unix socket. Use it only for a trusted, local loopback API process. The native socket remains `0660 root:docker` and no TCP socket is exposed. The application only reads lab status and collected evidence. Run mutation through the explicitly invoked local CLI. [Automated experiment commands and evidence](experiments/lab/automated-cost-sham.md)

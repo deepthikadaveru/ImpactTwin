@@ -1,3 +1,11 @@
+# Automated lab and Digital twin evidence review (2026-12-10)
+
+- Synchronized base `361900f`. Verified Debian native Docker, rebuilt the pinned FRR image and redeployed five routers and six links. All five running configurations passed, all 12 directed OSPF neighbor entries were Full and 20 directed loopback routes and probes passed. Commands and image identifier are in [lab readiness](docs/LAB_READINESS.md).
+- Ran `scripts/run_lab_cost_trials.py --distro Debian --out data/processed/lab/cost-trials.json --repetitions 2 --packets 20` with the project virtual environment. The [experiment report and raw receipt](docs/experiments/lab/automated-cost-sham.md) document two OSPF cost interventions, two shams, 240/240 phased replies, all four restored baselines and observed RTT with no causal improvement claim.
+- The Digital twin UI now reads actual trial evidence from the loopback API. It separates calculated paths, installed FRR state and measured RTT. `npm --prefix frontend run build` passed. Playwright passed two browser tests and captured desktop/mobile views. `.\.venv\Scripts\python.exe -m pytest -q` passed 58 tests with the existing Starlette/httpx warning.
+- No training process was active at handover. Loaded durable cursors for GraphSAGE (581,400 unique paths, 10,950 scenarios) and ChebNet (163,800 unique paths, 5,550 scenarios). Both resumed after the measurements under the existing 540 s caps. Final test labels stayed closed.
+- Next integrate additional mutation contracts and validated performance predictors. Link failures, bandwidth and traffic, receiver goodput, bound uncertainty and automated UI execution remain open.
+
 # First controlled OSPF intervention (2026-12-10)
 
 - User terminal confirmed the first R1 eth1 cost 10→50→10 trial: R1's installed OSPF next hops to R5 changed from two to one (via R3) and returned to both; metric 30 throughout. Three 30-packet ICMP probes returned 90/90 total, reported average RTT .174/.161/.142 ms. [Transcribed per-packet receipt](docs/experiments/lab/first-cost-change.json). This matches the manually calculated routing expectation, not an executed API or GNN prediction. No causal RTT improvement, full-network restoration, interface cost readback, convergence timing, or model accuracy established.

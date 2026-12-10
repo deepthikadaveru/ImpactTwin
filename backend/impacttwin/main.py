@@ -28,6 +28,12 @@ def overview(db:Session=Depends(get_db)):
     return {"campaigns":len(cs),"running_campaigns":sum(c.status in ("running","queued","paused") for c in cs),"experiments":len(es),"valid_measured_records":quality(all_records(db))["valid_records"],"lab":lab,"model":model_status()}
 @app.get("/api/lab/status")
 def lab_status():return LabAdapter().status()
+@app.get("/api/lab/cost-trials")
+def lab_cost_trials():
+    path = Path(settings.data_dir) / "processed" / "lab" / "cost-trials.json"
+    if not path.is_file():
+        return None
+    return FileResponse(path, media_type="application/json")
 @app.get("/api/topology")
 def topology():
     cfg=load_topology();g=graph_from_config(cfg)
