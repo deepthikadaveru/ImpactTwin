@@ -1,7 +1,22 @@
 name: impacttwin
 topology:
   defaults: {kind: linux, image: impacttwin/frr:1.0}
-  nodes: {r1: {}, r2: {}, r3: {}, r4: {}, r5: {}}
+  nodes:
+    r1:
+      binds:
+        - frr/configs/r1.conf:/etc/frr/frr.conf:ro
+    r2:
+      binds:
+        - frr/configs/r2.conf:/etc/frr/frr.conf:ro
+    r3:
+      binds:
+        - frr/configs/r3.conf:/etc/frr/frr.conf:ro
+    r4:
+      binds:
+        - frr/configs/r4.conf:/etc/frr/frr.conf:ro
+    r5:
+      binds:
+        - frr/configs/r5.conf:/etc/frr/frr.conf:ro
   links:
     - endpoints: ["r1:eth1", "r2:eth1"]
       vars: {link_id: r1-r2}

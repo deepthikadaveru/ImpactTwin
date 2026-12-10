@@ -1,0 +1,22 @@
+# Product design and first integrated workspace
+
+Product owner direction, 2026-12-10. Functionality and reliable evidence outrank visual polish. This is a design specification, not an implemented or reviewed UI.
+
+## First vertical slice
+- Display the actual five-router lab, its readiness, and baseline/proposed configurations; compare supported routes, reachability and offered loads through the existing API.
+- Present affected links and flows with clear before/after legends, including indirect effects once implemented. Unknown ECMP loads must remain unknown.
+- Keep deterministic configured results, simulator predictions and observed lab measurements distinct. Show units, checkpoint identity, domain warnings, uncertainty when validated, and unavailable states. Never turn an unavailable metric into zero or invent a confidence percentage.
+- Provide a deliberate change review, execution status, observation evidence and verified restoration. Live mutation remains blocked until the lab safety gate is met.
+- Keep the model interface modular so retraining can replace versioned predictors without rebuilding the UI.
+
+## Visual and usability requirements
+Use a coherent, restrained enterprise network-operations visual language: readable topology canvas, compact inspector, clear change diff, accessible status semantics, comparison plots with explicit axes and units, keyboard navigation, responsive layout, and purposeful loading/empty/error states. Do not use color alone for status. No fabricated metrics, decorative charts or unnecessary animations.
+
+Inspect local availability and instructions for Taste Skill, Web Design Guidelines, Awesome Design, Image to Code and Playwright CLI. Use applicable installed tools, do not assume they exist or pay to obtain them. Use references as inspiration, not copied proprietary interfaces. Use Playwright on the actual rendered application for screenshots, keyboard and responsive checks, and end-to-end workflows using actual backend responses or explicitly labelled fixtures. Record real test outcomes.
+
+## Acceptance sequence
+1. Runtime and routing agreement; safe measured change and restoration.
+2. Functional integration, provenance and unsupported-condition handling.
+3. Usable change review and before/after views with real values.
+4. Visual refinement and responsive/accessibility verification.
+Do not make deployment or accuracy claims based on a polished mockup. See [requirements](REQUIREMENTS_TRACEABILITY.md) and [lab readiness](LAB_READINESS.md).

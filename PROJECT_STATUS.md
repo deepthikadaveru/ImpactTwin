@@ -1,3 +1,10 @@
+# Digital twin handoff and startup binding (2026-12-10)
+
+- Base `68b0f03`; user reported a clean synchronized local branch. Browser ChatGPT inspected the remote topology, Dockerfile, daemon settings and all five router configuration identities, then prepared explicit read-only per-node FRR configuration bindings. Six link definitions are unchanged. Local runtime startup and permissions remain unverified; see [lab readiness](docs/LAB_READINESS.md).
+- Recorded the owner's visual design requirements and first integrated workflow in [product design](docs/PRODUCT_DESIGN.md). No frontend implementation or visual tests are claimed.
+- No training code, model weights, data, active processes or local environment changed. Last reported training receipts and 55-test result remain historical; no new tests were executed here.
+- Next locally: fast-forward the existing feature branch, check active training and resource headroom, verify Docker/WSL/Containerlab, confirm startup and routing, then collect the first approved change and restoration evidence. Continue compatible training separately and preserve checkpoints. Independent final test remains closed.
+
 # Wider-cohort diagnosis and per-target selection (2026-12-10)
 
 - Base `3a836d2` with zero divergence. A bounded supervisor resumed the original wider run twice, preserving earlier checkpoints. It completed quota 37 with 450,000 distinct paths, 5,550 scenarios and all 408 routing pairs. Selected delay and variance MAE were .06303 and .02243. Both advanced to quota 146. The controlled replay isolated different cohort and LR responses.

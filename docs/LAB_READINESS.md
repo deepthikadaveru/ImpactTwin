@@ -1,6 +1,6 @@
 # Containerlab and FRRouting readiness
 
-Read-only assessment on 2026-12-09. Deployment is blocked by the local runtime and a missing per-node configuration binding.
+Read-only assessment on 2026-12-09. Deployment was blocked by the local runtime and a missing per-node configuration binding at assessment time. See the subsequent repository-only update below.
 
 | Check | Observed result |
 | --- | --- |
@@ -20,3 +20,11 @@ Read-only assessment on 2026-12-09. Deployment is blocked by the local runtime a
 4. Wire the first application slice to show the configured change, predicted before/after value and delta, observed RTT delta, and restoration outcome. Keep GNNet simulator-delay predictions and measured lab RTT in separate fields until the measurement definition and units are reconciled. The five-router lab is also smaller than the GNNet fit graphs, so a working demo establishes the application flow while transfer accuracy remains unevaluated. Gate automation on a manually verified change-and-restoration cycle.
 
 The readiness assessment installed no software, started no lab, and made no runtime or routing changes.
+
+## Repository-only update (2026-12-10)
+
+The topology now maps each router's existing configuration to `/etc/frr/frr.conf` using an explicit topology-relative, read-only bind. The five source configurations were inspected for matching hostnames and router IDs; the six link definitions are unchanged. This is a proposed startup fix, not runtime evidence. The pinned image's startup behavior and permissions (including compatibility with a read-only bind) must be checked locally. If startup requires a writable integrated configuration, use an isolated per-node working copy rather than granting write access to the tracked baseline. Do not use `write memory` against the tracked baseline.
+
+Before deployment, inspect active training processes and available RAM; preserve checkpoints and avoid competing heavy workloads. Obtain required permission for local runtime installation or system changes. In the approved Linux environment verify Docker and Containerlab versions, build the existing image from `lab/frr`, then deploy `lab/topology.clab.yml`. Check all five effective configurations, daemon status, six intended adjacencies (both directions), installed routes and loopback reachability. Do not enable campaign mutation until these checks and restoration evidence pass. See [product design](PRODUCT_DESIGN.md) for the subsequent application slice.
+
+References: [Containerlab node binds](https://containerlab.dev/manual/nodes/#binds), [FRR integrated configuration](https://docs.frrouting.org/en/stable-10.2/basic.html#integrated-config-file). No runtime commands, tests, installations or training were executed by browser ChatGPT for this update.
