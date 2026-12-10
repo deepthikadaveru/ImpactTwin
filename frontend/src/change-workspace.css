@@ -43,5 +43,4 @@
 .change-workspace .change-message{padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:6px;margin:8px 0}
 .change-workspace .concern{display:flex;gap:8px;color:#863819;background:#fff5ee}
 @media(max-width:900px){.change-grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:760px){.sidebar .brand>div:last-child,.sidebar .workspace>div,.sidebar .workspace>svg{display:none}}
 @media(max-width:480px){.change-controls{align-items:stretch;flex-direction:column}.change-controls select{width:100%}.phase-values{grid-template-columns:1fr}.change-inspector dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

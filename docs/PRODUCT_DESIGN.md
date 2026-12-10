@@ -1,5 +1,15 @@
 # Product design and first integrated workspace
 
+## Administrator workflow (2026-12-10)
+
+The default screen is **Plan a change**. It shows the saved five-router FRR configuration, then lets an administrator review an outgoing OSPF cost, simulate a two-direction link failure, or propose a directional bandwidth cap with declared traffic. A revision fingerprint prevents comparing a proposal against a changed saved baseline. Unknown physical capacities remain unknown.
+
+The impact review answers who loses connectivity, who loses a next-hop choice, and where declared traffic exceeds a configured cap. Current and proposed topologies share fixed positions. Inspect individual source/destination routes or open the full routing table only when needed. Alternatives calculate a keep-current option and, when applicable, a smaller change or a cap at the declared offer. Performance estimates abstain in the five-router lab domain. An OSPF metric is a routing weight and is never displayed as delay.
+
+Verified Lab evidence is a separate workspace with a return path to the unchanged proposal. The planner matches recordings to the change type, interface, configuration and calculated all-pair paths. It does not attach RTT for an unmeasured route or associate a combined-traffic measurement with a fixed-offer proposal. A clean setup can review the checked-in recordings with archive provenance and no live lab. A supported proposal can prepare the bounded local validation command. The browser does not apply configuration changes. Research & audit keeps simulator evidence, checkpoint coverage and machine-readable exports behind secondary navigation and disclosures.
+
+The real-browser acceptance walkthrough covers a first visit, proposal, computed path impact, an alternative, a matching trial, an unsupported evidence match, keyboard use, and a small viewport. It has not been run with an independent administrator. See the previous sections for technical references and tool availability.
+
 Product owner direction, 2026-12-10. Functionality and reliable evidence outrank visual polish. This is a design specification, not an implemented or reviewed UI.
 
 ## First vertical slice

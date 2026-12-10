@@ -48,13 +48,15 @@ def analyze(state):
             elif not ecmp:
                 for edge in route_edges:
                     loads[edge] += flow.demand
+        capacities = [graph[u][v]["capacity"] for u, v in route_edges]
         routes[src, dst] = {"source": src, "destination": dst, "cost": remaining.get(src),
                             "reachable": src in remaining, "ecmp": ecmp, "edges": sorted(route_edges),
                             "configured_demand": flow.demand,
-                            "bottleneck_capacity": min((graph[u][v]["capacity"] for u, v in route_edges),
-                                                       default=None) if not ecmp else None}
+                            "bottleneck_capacity": min(capacities) if capacities and not ecmp
+                            and all(capacity is not None for capacity in capacities) else None}
     edges = {(u, v): {"source": u, "destination": v, "capacity": attrs["capacity"], "cost": attrs["weight"],
-                      "offered_load_ratio": None if (u, v) in ambiguous else loads[u, v] / attrs["capacity"]}
+                      "offered_load_ratio": None if (u, v) in ambiguous or attrs["capacity"] is None
+                      else loads[u, v] / attrs["capacity"]}
              for u, v, attrs in graph.edges(data=True)}
     if any(row["offered_load_ratio"] is not None and not isfinite(row["offered_load_ratio"]) for row in edges.values()):
         raise ValueError("Configured load exceeds the supported numeric range.")

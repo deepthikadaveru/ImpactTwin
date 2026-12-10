@@ -14,7 +14,7 @@ class DirectedLink(BaseModel):
     source: str
     destination: str
     cost: int = Field(strict=True, gt=0)
-    capacity: FiniteFloat = Field(gt=0)
+    capacity: FiniteFloat | None = Field(gt=0)
 
 
 class ConfiguredFlow(BaseModel):

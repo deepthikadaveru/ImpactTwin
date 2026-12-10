@@ -1,35 +1,106 @@
-import {useCallback,useEffect,useState} from 'react';
-import {Activity,AlertTriangle,BrainCircuit,CheckCircle2,ChevronRight,Clock3,Database,Download,FlaskConical,GitBranch,LayoutDashboard,LoaderCircle,Network,Plus,RefreshCw,ShieldCheck,Sparkles,Terminal,Play,Square,XCircle,Zap} from 'lucide-react';
-import {api,exportUrl} from './api';
-import ChangeWorkspace, {type Topology as LabTopology} from './ChangeWorkspace';
-type Tab='Overview'|'Digital twin'|'Campaigns'|'Experiments'|'Dataset & models'|'Reports';
-type AnyObj=Record<string,any>;
-const nav:{name:Tab;icon:any}[]=[{name:'Overview',icon:LayoutDashboard},{name:'Digital twin',icon:Network},{name:'Campaigns',icon:FlaskConical},{name:'Experiments',icon:Activity},{name:'Dataset & models',icon:BrainCircuit},{name:'Reports',icon:Database}];
-const statusClass=(s:string)=>'status '+s.toLowerCase().replaceAll(/[^a-z0-9]+/g,'-');
-const when=(s?:string)=>s?new Date(s).toLocaleString():'—';
-export default function App(){
- const [tab,setTab]=useState<Tab>('Overview'),[overview,setOverview]=useState<AnyObj|null>(null),[topology,setTopology]=useState<LabTopology|null>(null),[campaigns,setCampaigns]=useState<AnyObj[]>([]),[experiments,setExperiments]=useState<AnyObj[]>([]),[quality,setQuality]=useState<AnyObj|null>(null),[error,setError]=useState(''),[toast,setToast]=useState(''),[busy,setBusy]=useState(false);
- const [name,setName]=useState('Redundant path resilience sweep'),[changes,setChanges]=useState(['link_failure','ospf_cost_change','link_restore']),[reps,setReps]=useState(2),[attempts,setAttempts]=useState(30),[traffic,setTraffic]=useState('mixed'),[selected,setSelected]=useState(''),[query,setQuery]=useState('');
- const refresh=useCallback(async()=>{try{setError('');const [o,,c,e,q]=await Promise.all([api<AnyObj>('/api/overview'),api<LabTopology>('/api/topology').then(value=>{setTopology(value);return value}),api<AnyObj[]>('/api/campaigns'),api<AnyObj[]>('/api/experiments?limit=100'),api<AnyObj>('/api/dataset/quality')]);setOverview(o);setCampaigns(c);setExperiments(e);setQuality(q)}catch(e){setError(e instanceof Error?e.message:'API unavailable')}},[]);
- useEffect(()=>{void refresh();const id=window.setInterval(()=>void refresh(),10000);return()=>window.clearInterval(id)},[refresh]);
- const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),3500)};
- const post=async(path:string,body?:AnyObj)=>{setBusy(true);try{await api(path,{method:'POST',...(body?{body:JSON.stringify(body)}:{})});notify('Request accepted');await refresh()}catch(e){notify(e instanceof Error?e.message:'Request failed')}finally{setBusy(false)}};
- const create=async()=>{if(!name.trim()||!changes.length){notify('Add a name and choose a change type.');return}await post('/api/campaigns',{name,change_types:changes,repetitions:reps,max_attempts:attempts,traffic_profile:traffic,seed:42})};
- const title=tab==='Overview'?'Network change intelligence':tab==='Digital twin'?'Network change review':tab==='Campaigns'?'Campaign manager':tab==='Experiments'?'Experiment history':tab==='Dataset & models'?'Dataset and model studio':'Reports and audit';
- return <div className="shell"><aside className="sidebar"><div className="brand"><div className="brandicon"><Network/></div><div><b>impact<span>twin</span></b><small>NETWORK INTELLIGENCE</small></div></div><div className="workspace"><span>IT</span><div><b>Research workspace</b><small>Local environment</small></div><ChevronRight size={14}/></div><div className="navlabel">WORKSPACE</div>{nav.slice(0,3).map(n=><button key={n.name} aria-current={tab===n.name?'page':undefined} className={'nav '+(tab===n.name?'active':'')} onClick={()=>setTab(n.name)}><n.icon size={17}/>{n.name}</button>)}<div className="navlabel">OBSERVABILITY</div>{nav.slice(3).map(n=><button key={n.name} aria-current={tab===n.name?'page':undefined} className={'nav '+(tab===n.name?'active':'')} onClick={()=>setTab(n.name)}><n.icon size={17}/>{n.name}</button>)}<div className="sidebottom"><div className="labstate"><small><i className={overview?.lab?.available?'green':''}/> LAB CONNECTION</small><b>{overview?.lab?.available?'Connected':overview?'Not connected':'Checking'}</b><p>{overview?.lab?.message||'Checking runtime…'}</p></div><div className="identity"><span>IT</span><div><b>ImpactTwin Lab</b><small>Research edition</small></div></div></div></aside>
- <main><header className="topbar"><div className="crumb">ImpactTwin <ChevronRight size={13}/><b>{tab}</b></div><div className="topactions"><span className="env"><i/> LOCAL ENVIRONMENT</span><button className="iconbtn" onClick={()=>void refresh()} title="Refresh"><RefreshCw size={15}/></button><button className="primary small" onClick={()=>setTab('Campaigns')}><Plus size={14}/> New campaign</button></div></header>
- {error&&<div className="error"><AlertTriangle size={17}/><div><b>API connection issue</b><p>{error}. Check the local API and retry.</p></div><button onClick={()=>void refresh()}>Retry</button></div>}
- <div className="content"><div className="pagehead"><div><div className="eyebrow">{tab==='Overview'?'SYSTEM OVERVIEW':tab.toUpperCase()}</div><h1>{title}</h1><p>{tab==='Overview'?'Predict impact before a change. Measure what actually happened. Learn from every verified experiment.':tab==='Digital twin'?'Compare calculated routes, installed FRR state and observed lab measurements.':'A reproducible, evidence-first workspace for network change experiments and model evaluation.'}</p></div>{tab==='Experiments'||tab==='Reports'||tab==='Dataset & models'?<a className="secondary" href={exportUrl()}><Download size={14}/> Export CSV</a>:<button className="secondary" onClick={()=>void refresh()}><RefreshCw size={14}/> Refresh</button>}</div>
- {tab==='Overview'&&<><div className="hero"><div className="herotext"><div className="eyebrow"><Sparkles size={13}/> CLOSED-LOOP NETWORK INTELLIGENCE</div><h2>Know the impact<br/>before you <em>change.</em></h2><p>Turn network changes into reproducible experiments. Compare model predictions against measured routing and performance outcomes.</p><button className="primary" onClick={()=>setTab('Campaigns')}><Play size={14}/> Configure experiment campaign <ChevronRight size={15}/></button></div><div className="heroart"><div className="orb"><BrainCircuit size={38}/><small>GNN</small></div><span className="node a"><Network/></span><span className="node b"><Activity/></span><span className="node c"><Database/></span><span className="node d"><ShieldCheck/></span></div></div><div className="metrics"><Metric icon={FlaskConical} label="CAMPAIGNS" value={overview?.campaigns??'—'} sub={`${overview?.running_campaigns??0} active`} tone="violet"/><Metric icon={Activity} label="EXPERIMENT RECORDS" value={overview?.experiments??'—'} sub="Persisted history"/><Metric icon={Database} label="VALID MEASUREMENTS" value={quality?.valid_records??0} sub={`${quality?.measured_records??0} marked measured`} tone="green"/><Metric icon={Network} label="LAB STATUS" value={overview?.lab?.available?'Connected':'Offline'} sub="Live nodes detected" tone="amber"/></div><div className="grid2"><section className="panel"><PanelHead title="Digital twin topology" subtitle={topology?.name||'Configured network graph'} action={<button className="linkbtn" onClick={()=>setTab('Digital twin')}>Explore <ChevronRight size={13}/></button>}/><Topology topology={topology}/><div className="panelfoot">{topology?.nodes?.length||0} nodes <span/> {topology?.links?.length||0} links <span/> <b>{overview?.lab?.available?'Live telemetry':'Configuration view only'}</b></div></section><section className="panel"><PanelHead title="Recent campaigns" subtitle="Latest orchestration activity" action={<button className="linkbtn" onClick={()=>setTab('Campaigns')}>View all <ChevronRight size={13}/></button>}/>{campaigns.length?campaigns.slice(0,4).map(c=><div className="campaignrow" key={c.id}><span className="roundicon"><FlaskConical size={15}/></span><div><b>{c.name}</b><small>{c.completed}/{c.total_scenarios} processed · {c.valid_records} valid</small></div><Status value={c.status}/></div>):<Empty icon={FlaskConical} title="No campaigns yet" desc="Create your first bounded experiment plan."/>}<div className="modelhint"><BrainCircuit/><div><b>Model readiness</b><small>{overview?.model?.baseline_model_available?'Baseline artifact found':'No trained model artifact detected'}</small></div></div></section></div><div className="notice"><ShieldCheck/><div><b>Evidence-first by design</b><p>Scenario plans are not measurements. Only validated lab observations count as ground truth. Paper metrics are never presented as ImpactTwin results.</p></div></div></>}
- {tab==='Digital twin'&&<ChangeWorkspace topology={topology}/>}
- {tab==='Campaigns'&&<div className="campaignlayout"><section className="panel formpanel"><PanelHead title="Configure campaign" subtitle="Generate a reproducible scenario sweep"/><label>Campaign name</label><input value={name} onChange={e=>setName(e.target.value)}/><label>Change scenarios</label>{[['link_failure','Link failure'],['ospf_cost_change','OSPF cost change'],['link_restore','Link restoration']].map(([v,l])=><label className="check" key={v}><input type="checkbox" checked={changes.includes(v)} onChange={e=>setChanges(old=>e.target.checked?[...old,v]:old.filter(x=>x!==v))}/>{l}</label>)}<div className="formrow"><div><label>Repetitions</label><select value={reps} onChange={e=>setReps(+e.target.value)}>{[1,2,3,4,5,8,10].map(x=><option key={x}>{x}</option>)}</select></div><div><label>Max attempts</label><select value={attempts} onChange={e=>setAttempts(+e.target.value)}>{[10,30,50,100,200,500,1000].map(x=><option key={x}>{x}</option>)}</select></div></div><label>Traffic profile</label><div className="traffic">{[['light','Light'],['mixed','Mixed'],['stress','Stress']].map(([v,l])=><button key={v} className={traffic===v?'chosen':''} onClick={()=>setTraffic(v)}>{v==='stress'?<Zap size={14}/>:<Activity size={14}/>} {l}</button>)}</div><div className="warningbox"><AlertTriangle size={15}/><p>Plans can be generated now. Live mutation is intentionally blocked until the lab adapter has verified interface mapping and restoration.</p></div><button className="primary full" disabled={busy||!changes.length} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={15}/>:<Plus size={15}/>} Create campaign plan</button></section><section className="panel"><PanelHead title="Campaign history" subtitle={`${campaigns.length} saved plans`}/>{campaigns.length?campaigns.map(c=><div className="history" key={c.id}><div className="historytop"><b>{c.name}</b><Status value={c.status}/></div><small>{c.id} · {when(c.created_at)}</small><div className="bar"><span style={{width:`${c.total_scenarios?100*c.completed/c.total_scenarios:0}%`}}/></div><div className="historymeta"><span>{c.completed}/{c.total_scenarios} processed</span><span>{c.valid_records} valid records</span></div><button className="secondary tiny" disabled={busy} onClick={()=>void post(`/api/campaigns/${c.id}/start`)}><Play size={13}/> Start / validate readiness</button></div>):<Empty icon={FlaskConical} title="Nothing running yet" desc="Create a campaign plan to see generated scenarios."/>}</section></div>}
- {tab==='Experiments'&&<><div className="filters"><div className="search"><Terminal size={14}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search ID, action, link, status…"/></div><span>{experiments.filter(e=>JSON.stringify(e).toLowerCase().includes(query.toLowerCase())).length} records</span></div><section className="panel tablepanel"><table><thead><tr><th>EXPERIMENT</th><th>CHANGE</th><th>TARGET LINK</th><th>STATUS</th><th>DATA ORIGIN</th><th>CREATED</th></tr></thead><tbody>{experiments.filter(e=>JSON.stringify(e).toLowerCase().includes(query.toLowerCase())).map(e=><tr key={e.id}><td className="mono">{e.id}<small>{e.campaign_id}</small></td><td>{e.action.replaceAll('_',' ')}</td><td className="mono">{e.target_link}</td><td><Status value={e.status}/></td><td>{e.record?.data_origin||'unknown'}</td><td>{when(e.created_at)}</td></tr>)}</tbody></table>{!experiments.length&&<Empty icon={Activity} title="No experiment records" desc="Plans and measured runs are stored separately."/>}</section><div className="notice"><ShieldCheck/><div><b>Audit trail</b><p>Blocked runs remain visible but are not counted as training examples.</p></div></div></>}
- {tab==='Dataset & models'&&<><div className="metrics three"><Metric icon={Database} label="TOTAL RECORDS" value={quality?.total??0} sub="Stored records"/><Metric icon={Activity} label="MEASURED RECORDS" value={quality?.measured_records??0} sub="data_origin=measured_lab" tone="green"/><Metric icon={CheckCircle2} label="VALID RECORDS" value={quality?.valid_records??0} sub="Pass current checks" tone="violet"/></div><div className="grid2"><section className="panel"><PanelHead title="Dataset quality gate" subtitle="A record is not training data until validated"/><div className="quality"><div><span>Valid / total</span><b>{quality?.total?Math.round(100*quality.valid_records/quality.total):0}%</b></div><div className="bar"><span style={{width:`${quality?.total?100*quality.valid_records/quality.total:0}%`}}/></div></div>{(quality?.issues||[]).slice(0,10).map((i:any,n:number)=><div className="issue" key={n}><AlertTriangle size={13}/>{i.message}</div>)}{!quality?.issues?.length&&<p className="muted">No current validation issues.</p>}</section><section className="panel"><PanelHead title="Model registry" subtitle="Artifact-based readiness"/>{[['Random Forest baseline',overview?.model?.baseline_model_available?'available':'not_trained'],...Object.entries(overview?.model?.gnn_models||{})].map(([n,s])=><div className="modelrow" key={n}><BrainCircuit size={17}/><div><b>{n}</b><small>Model status</small></div><Status value={String(s)}/></div>)}<div className="warningbox"><AlertTriangle size={15}/><p>Baseline training requires at least 10 valid measured RTT records across two or more groups. This software threshold is not a guarantee of statistical sufficiency.</p></div><button className="primary full" disabled={busy||(quality?.valid_records||0)<10} onClick={()=>void post('/api/models/train-baseline')}><BrainCircuit size={15}/> Train baseline model</button></section></div><div className="notice warn"><AlertTriangle/><div><b>GNN architectures are not falsely marked complete</b><p>GraphSAGE, ChebNet, ResGatedGCN and GraphTransformer need implementation and evaluation on identical topology-aware splits before performance comparisons can be claimed.</p></div></div></>}
- {tab==='Reports'&&<><section className="reportcover"><div className="brandicon"><Network/></div><div className="eyebrow">IMPACTTWIN RESEARCH BRIEF</div><h2>Network change-impact<br/>experiment summary</h2><p>Generated from persisted application records. Unmeasured values are never inferred.</p><small><Clock3 size={13}/> {new Date().toLocaleString()} · {quality?.total||0} stored records</small></section><div className="metrics three"><Metric icon={FlaskConical} label="CAMPAIGNS" value={campaigns.length} sub="Saved definitions"/><Metric icon={AlertTriangle} label="BLOCKED RUNS" value={experiments.filter(e=>e.status==='blocked').length} sub="Not used as labels" tone="amber"/><Metric icon={ShieldCheck} label="VALID GROUND TRUTH" value={quality?.valid_records||0} sub="Pass current checks" tone="green"/></div><section className="panel"><PanelHead title="Interpretation guardrails" subtitle="Include in presentations and reports"/>{[['Provenance first','Every measured label must trace to an executed lab command and recorded evidence.'],['Prediction is not measurement','Model outputs are timestamped separately from post-change observations.'],['Limits are disclosed','Container emulation does not fully reproduce a physical network.']].map(([h,p])=><div className="reportrow" key={h}><CheckCircle2/><div><b>{h}</b><p>{p}</p></div></div>)}</section></>}
- </div><footer>IMPACTTWIN · RESEARCH WORKSPACE <span>Measured results only · Isolated lab execution</span></footer></main>{toast&&<div className="toast"><CheckCircle2 size={16}/>{toast}</div>}</div>
+import { useEffect, useState } from 'react';
+import { FlaskConical, Network, ScrollText } from 'lucide-react';
+import { api, apiUrl, exportUrl } from './api';
+import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
+import Planner from './Planner';
+import './planner.css';
+
+type Page = 'Plan a change' | 'Lab evidence' | 'Research & audit';
+const pages = [
+  { name: 'Plan a change', icon: Network },
+  { name: 'Lab evidence', icon: FlaskConical },
+  { name: 'Research & audit', icon: ScrollText },
+] as const;
+
+export default function App() {
+  const [page, setPage] = useState<Page>('Plan a change');
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const [evidenceError, setEvidenceError] = useState(false);
+  const [topology, setTopology] = useState<Topology | null>(null);
+  const [trial, setTrial] = useState<string>();
+  const [lab, setLab] = useState<{ available: boolean; message: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api<Evidence | null>('/api/lab/trials', { signal }).then(setEvidence)
+      .catch(() => { if (!signal.aborted) setEvidenceError(true); });
+    api<Topology>('/api/topology', { signal }).then(setTopology).catch(() => {});
+    api<{ available: boolean; message: string }>('/api/lab/status', { signal }).then(setLab).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const navigate = (destination: Page) => {
+    setPage(destination);
+    window.scrollTo(0, 0);
+  };
+  return <div className="administrator">
+    <header className="admin-header">
+      <div className="admin-header-inner">
+        <button className="admin-brand" onClick={() => navigate('Plan a change')}><Network size={22}/> ImpactTwin</button>
+        <nav aria-label="Main navigation">
+          {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
+            onClick={() => { setTrial(undefined); navigate(name); }}><Icon size={15}/>{name}</button>)}
+        </nav>
+        <span className="admin-lab" title={lab?.message}><i data-online={lab?.available ?? false}/>
+          {lab?.available ? 'Isolated lab online' : lab ? 'Isolated lab offline' : 'Checking isolated lab'}</span>
+      </div>
+    </header>
+    <main className="admin-main">
+      <div hidden={page !== 'Plan a change'}>
+        <Planner evidence={evidence} evidenceError={evidenceError} showTrial={(key) => { setTrial(key); navigate('Lab evidence'); }}/>
+      </div>
+      {page === 'Lab evidence' && <>
+        <div className="planner-title"><div><h1>Lab evidence</h1><p>See what changed, what was measured and whether the lab returned to its starting state.</p></div>
+          <button className="control" onClick={() => navigate('Plan a change')}>Return to plan</button></div>
+        <ChangeWorkspace topology={topology} initialTrial={trial}/>
+      </>}
+      {page === 'Research & audit' && <Research evidence={evidence}/>}
+    </main>
+  </div>;
 }
-function Metric({icon:Icon,label,value,sub,tone='blue'}:any){return <div className="metric"><span className={'metricicon '+tone}><Icon size={17}/></span><small>{label}</small><b>{value}</b><p>{sub}</p></div>}
-function PanelHead({title,subtitle,action}:any){return <div className="panelhead"><div><h3>{title}</h3><p>{subtitle}</p></div>{action}</div>}
-function Status({value}:{value:string}){return <span className={'status '+value.toLowerCase().replaceAll(/[^a-z0-9]+/g,'-')}><i/>{value.replaceAll('_',' ')}</span>}
-function Empty({icon:Icon,title,desc}:any){return <div className="empty"><Icon size={22}/><b>{title}</b><p>{desc}</p></div>}
-function Topology({topology}:any){const pos:Record<string,[number,number]>={r1:[12,50],r2:[35,24],r3:[35,76],r4:[66,50],r5:[89,50]};const xy=(id:string)=>pos[id]||[50,50];return <div className="topology"><svg viewBox="0 0 600 250">{(topology?.links||[]).map((l:any,i:number)=>{const a=xy(l.source),b=xy(l.target);return <g key={l.link_id||i}><line x1={a[0]*6} y1={a[1]*2.5} x2={b[0]*6} y2={b[1]*2.5}/><circle cx={(a[0]+b[0])*3} cy={(a[1]+b[1])*1.25} r="3"/></g>})}{(topology?.nodes||[]).map((n:any)=>{const p=xy(n.id);return <g key={n.id}><circle className="halo" cx={p[0]*6} cy={p[1]*2.5} r="22"/><circle className="router" cx={p[0]*6} cy={p[1]*2.5} r="16"/><text x={p[0]*6} y={p[1]*2.5+4} textAnchor="middle">{n.id.toUpperCase()}</text></g>})}</svg></div>}
+
+function Research({ evidence }: { evidence: Evidence | null }) {
+  const evaluation = evidence?.prediction?.simulator_development;
+  const [progress, setProgress] = useState<{ candidate: string; status: string; unique_paths: number;
+    unique_scenarios: number; recorded_at: string }[] | null>(null);
+  const [progressError, setProgressError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<NonNullable<typeof progress>>('/api/research/progress', { signal: controller.signal }).then(setProgress)
+      .catch(() => { if (!controller.signal.aborted) setProgressError(true); });
+    return () => controller.abort();
+  }, []);
+  return <>
+    <div className="planner-title"><div><h1>Research &amp; audit</h1><p>Inspect the recorded inputs, validation results and limits behind the workspace.</p></div></div>
+    <section className="workspace-card">
+      <h2>Performance-model evidence</h2>
+      <p>These checks use GNNet simulator data. The isolated lab is outside the training domain.</p>
+      {evaluation ? <details className="disclosure"><summary>Candidate architectures and validation statistics</summary>
+        <div className="table-scroll"><table>
+          <thead><tr><th>Target</th><th>Checkpoint architecture</th><th>Mean absolute error</th><th>90% nominal interval, archive coverage</th></tr></thead>
+          <tbody>{Object.entries(evaluation).map(([target, item]) => <tr key={target}><th>{target.replaceAll('_', ' ')}</th>
+            <td>{item.checkpoint.split(':')[0]}</td><td>{item.mae.toFixed(4)} simulator units</td>
+            <td>{(100 * item.archive_coverage).toFixed(1)}%</td></tr>)}</tbody>
+        </table></div><p>Archive coverage counts archives whose sampled paths all fell within the interval. Independent final test evaluation is pending.</p>
+      </details> : <p>No simulator validation report is available on this instance.</p>}
+    </section>
+    <section className="workspace-card">
+      <h2>Training coverage</h2>
+      <p>Distinct training paths and scenarios in the latest locally saved campaign reports. Counts alone do not establish model readiness.</p>
+      <details className="disclosure"><summary>Checkpoint progress</summary>
+        {progressError ? <p>Local training progress could not be loaded.</p> : progress === null ? <p role="status">Loading training progress…</p> :
+          progress.length ? <div className="table-scroll"><table>
+            <thead><tr><th>Candidate</th><th>Distinct paths</th><th>Training scenarios</th><th>Saved state</th></tr></thead>
+            <tbody>{progress.map((row) => <tr key={row.candidate}><th>{row.candidate}</th><td>{row.unique_paths.toLocaleString()}</td>
+              <td>{row.unique_scenarios.toLocaleString()}</td><td>{row.status.replaceAll('_', ' ')} · {new Date(row.recorded_at).toLocaleString()}</td></tr>)}</tbody>
+          </table></div> : <p>No local training reports are available on this instance.</p>}
+      </details>
+    </section>
+    <section className="workspace-card">
+      <h2>Recorded evidence and exports</h2>
+      <p>Use these exports for audits. Local campaign exports are stored separately from verified lab trial recordings.</p>
+      <div className="option-group"><a className="control" href={apiUrl('/api/lab/trials')} download="lab-evidence.json">Download lab evidence JSON</a>
+        <a className="control" href={exportUrl()}>Download campaign CSV</a>
+        <a className="control" href={apiUrl('/api/reports/summary')}>View campaign audit summary</a></div>
+    </section>
+  </>;
+}

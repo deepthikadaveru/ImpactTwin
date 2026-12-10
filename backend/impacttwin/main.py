@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime,timezone
+import gzip
+import json
 from pathlib import Path
 from fastapi import FastAPI,Depends,HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +17,7 @@ from .services.dataset import all_records,quality,export_csv
 from .services.lab import LabAdapter
 from .services.ml import status as model_status,train_baseline
 from .services.prediction_support import lab_prediction_support
+from .services.planner import Draft, baseline as planner_baseline, review as planner_review
 from .services.topology import load_topology,graph_from_config,validate_topology
 @asynccontextmanager
 async def lifespan(app):
@@ -37,8 +40,6 @@ def lab_cost_trials():
     return FileResponse(path, media_type="application/json")
 @app.get("/api/lab/trials")
 def lab_trials():
-    import json
-
     journal = Path(settings.data_dir) / "processed" / "lab"
     reports = []
     for path in sorted(journal.glob("*.json")):
@@ -47,17 +48,58 @@ def lab_trials():
         except (OSError, ValueError) as exc:
             raise HTTPException(503, "Local experiment journal could not be read.") from exc
         if isinstance(record, dict) and {"readiness", "trials", "probe", "restoration_pending"} <= record.keys():
-            reports.append((path.stem, record))
+            reports.append((path.stem, record, "local"))
+    archive = Path(__file__).resolve().parents[2] / "docs" / "experiments" / "lab"
+    local_names = {name for name, _, _ in reports}
+    for name, receipt in (("cost-trials", "automated-cost-sham"), ("link-failure", "link-failure"),
+                          ("traffic-trials", "traffic-trials")):
+        path = archive / f"{receipt}.json.gz"
+        if name not in local_names and path.is_file():
+            with gzip.open(path, "rt", encoding="utf-8") as source:
+                reports.append((name, json.load(source), "archive"))
     if not reports:
         return None
     reports.sort(key=lambda item: item[1]["started_at"])
-    _, first = reports[0]
+    _, first, _ = reports[0]
     nodes = len(load_topology()["topology"]["nodes"])
     return {"source": first["source"], "destination": first["destination"], "target": first["target"],
             "prediction": lab_prediction_support(nodes),
-            "restoration_pending": any(r["restoration_pending"] for _, r in reports),
-            "trials": [trial | {"run_id": name, "started_at": r["started_at"]}
-                       for name, r in reports for trial in r["trials"]]}
+            "restoration_pending": any(r["restoration_pending"] for _, r, origin in reports if origin == "local"),
+            "trials": [trial | {"run_id": name, "started_at": r["started_at"], "origin": origin}
+                       for name, r, origin in reports for trial in r["trials"]]}
+
+
+@app.get("/api/planner/network")
+def planning_network():
+    try:
+        return planner_baseline()
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/planner/review")
+def planning_review(draft: Draft):
+    try:
+        return planner_review(draft)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/research/progress")
+def research_progress():
+    root = Path(settings.data_dir) / "processed"
+    results = []
+    for run, label in (("quality-460bbdf", "GraphSAGE delay and variance"),
+                       ("variance-chebnet-20261213", "ChebNet variance")):
+        path = root / run / "summary.json"
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            row = {key: saved[key] for key in ("status", "unique_paths", "unique_scenarios")}
+            row["recorded_at"] = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+        except (OSError, ValueError, KeyError):
+            continue
+        results.append(row | {"candidate": label})
+    return results
 @app.get("/api/topology")
 def topology():
     cfg=load_topology();g=graph_from_config(cfg)

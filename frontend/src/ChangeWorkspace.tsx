@@ -19,8 +19,11 @@ type Phase = {
   measured: { rtt_ms: number | null; received: number; transmitted: number; samples_ms: number[] };
   traffic?: Traffic;
 };
-type Trial = { action: string; repetition: number; restoration_verified: boolean; phases: Phase[]; run_id: string; started_at: string };
-type Evidence = {
+export type Trial = {
+  action: string; repetition: number; restoration_verified: boolean; phases: Phase[];
+  run_id: string; started_at: string; origin?: string; restored_reachability?: Record<string, boolean>;
+};
+export type Evidence = {
   source: string; destination: string; target: string; trials: Trial[]; restoration_pending: boolean;
   prediction?: { status: string; reasons: string[]; simulator_development: Record<string, {
     checkpoint: string; mae: number; archive_coverage: number; nominal_archive_coverage: number;
@@ -59,7 +62,9 @@ function RttPlot({ phases }: { phases: Phase[] }) {
   </figure>;
 }
 
-export default function ChangeWorkspace({ topology }: { topology: Topology | null }) {
+export const trialKey = (trial: Trial) => [trial.run_id, trial.action, trial.repetition].join(':');
+
+export default function ChangeWorkspace({ topology, initialTrial }: { topology: Topology | null; initialTrial?: string }) {
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,11 +77,17 @@ export default function ChangeWorkspace({ topology }: { topology: Topology | nul
     setLoading(true);
     setError('');
     api<Evidence | null>('/api/lab/trials', { signal: controller.signal })
-      .then(setEvidence)
+      .then((response) => {
+        setEvidence(response);
+        if (initialTrial && response) {
+          const index = response.trials.findIndex((trial) => trialKey(trial) === initialTrial);
+          if (index >= 0) setTrialIndex(index);
+        }
+      })
       .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, initialTrial]);
 
   const trial = evidence?.trials[trialIndex];
   const current = trial?.phases[phaseIndex];
@@ -99,9 +110,10 @@ export default function ChangeWorkspace({ topology }: { topology: Topology | nul
     <div className="change-toolbar">
       <div><div className="change-kicker"><GitCompareArrows size={15}/> CHANGE REVIEW</div>
         <h2>{evidence ? 'Lab intervention evidence' : 'Isolated FRR topology'}</h2>
-        <p>{topology ? `${topology.nodes.length} routers · ${topology.links.length} configured links` : 'Topology unavailable'}</p>
+        <p>{topology ? `${topology.nodes.length} routers · ${topology.links.length} configured links` : 'Topology unavailable'}
+          {trial?.origin === 'archive' && ' · Archived lab recording'}</p>
       </div>
-      <button className="secondary" onClick={() => setRefresh(refresh + 1)} disabled={loading}>Refresh evidence</button>
+      <button className="control" onClick={() => setRefresh(refresh + 1)} disabled={loading}>Refresh evidence</button>
     </div>
     {loading && <p role="status" className="change-message">Loading lab evidence…</p>}
     {error && <p role="alert" className="change-message concern"><CircleAlert size={16}/> {error}</p>}
