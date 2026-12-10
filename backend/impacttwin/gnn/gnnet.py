@@ -230,8 +230,8 @@ def iter_gnnet_records(root: str|Path, split: str="train", max_records: int|None
         raise ValueError("Multiple archives per stratum require seeded sampling and a positive archive count.")
     expected = None
     if path_manifest is not None:
-        if split != "train" or sample_seed is not None:
-            raise ValueError("A GNNet path manifest selects official train paths independently of seeded archive sampling.")
+        if split not in ("train", "validation") or sample_seed is not None:
+            raise ValueError("GNNet path manifests select train or development validation independently of archive sampling.")
         expected = sum(len(indices) for scenarios in path_manifest.values() for _, indices in scenarios.values())
         if not expected or (max_records is not None and expected > max_records):
             raise ValueError("GNNet path manifest is empty or exceeds max_records.")

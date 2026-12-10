@@ -1,4 +1,5 @@
 # Decision log
+- Keep the original checkpoint benchmark and freeze a separate expanded official development benchmark. Use scenario coverage and held-out performance as sufficiency gates; 16K, 65K, 262K and million-path exposures are learning-curve tiers, not stopping criteria. See [constrained sampling and scale gates](docs/experiments/gnnet-constrained/README.md).
 - One implementation owner: local Codex; browser ChatGPT reviews pushed state. Same feature branch, no concurrent edits or extra PRs. Handover documentation is the shared context, not automatic chat synchronization.
 - Preserve GNNet official partitions; test labels never train or tune. Existing grouped split code is not yet official-split implementation.
 - The capped GNNet pilot uses official train for fit and normalization and official validation for checkpoint selection and pilot scoring. Keep labelled test unopened for the pilot. Generic JSONL continues to use its topology-group split.

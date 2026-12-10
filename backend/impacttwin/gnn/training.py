@@ -108,10 +108,19 @@ def _inference_latency(predict, inputs, synchronize=None):
 
 def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hidden=64, lr=1e-3, *,
                    validation_records=None, order_seed=None, patience=12, min_epochs=1, min_delta=1e-8,
-                   route_aware_rf=False):
-    if epochs < 1 or hidden < 1 or lr <= 0:
-        raise ValueError("epochs and hidden must be positive; lr must be greater than zero.")
+                   route_aware_rf=False, development_records=None, paths_per_update=1):
+    if epochs < 1 or hidden < 1 or lr <= 0 or paths_per_update < 1:
+        raise ValueError("epochs, hidden, learning rate and paths_per_update must be positive.")
     official_split = validation_records is not None
+    if development_records is not None:
+        if not official_split or not development_records or any(
+            row.get("split") != "validation" for row in development_records
+        ):
+            raise ValueError("Expanded development scoring requires official validation records.")
+        checkpoint_scenarios = {row["sample_id"].rsplit(":", 2)[0] for row in validation_records}
+        development_scenarios = {row["sample_id"].rsplit(":", 2)[0] for row in development_records}
+        if checkpoint_scenarios & development_scenarios:
+            raise ValueError("Checkpoint and development scoring scenarios overlap.")
     if patience < 1 or not 1 <= min_epochs <= epochs or not np.isfinite(min_delta) or min_delta < 0:
         raise ValueError("Early stopping requires positive patience, 1 <= min_epochs <= epochs and finite nonnegative min_delta.")
     if route_aware_rf and not official_split:
@@ -124,7 +133,8 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         ):
             raise ValueError("GNNet pilot accepts only official train and validation records.")
         fit_size = len(records)
-        records = [*records, *validation_records]
+        checkpoint_end = fit_size + len(validation_records)
+        records = [*records, *validation_records, *(development_records or ())]
         if len({(row["target_name"], row["target_unit"]) for row in records}) != 1:
             raise ValueError("GNNet train and validation targets must share a name and unit.")
     elif len(records) < 4:
@@ -143,9 +153,9 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
     # Split before preprocessing. No held-out topology contributes to scaler statistics.
     indices = np.arange(len(records))
     if official_split:
-        fit_idx, val_idx = indices[:fit_size], indices[fit_size:]
+        fit_idx, val_idx = indices[:fit_size], indices[fit_size:checkpoint_end]
         test_idx = indices[:0]
-        score_idx = val_idx
+        score_idx = val_idx if development_records is None else indices[checkpoint_end:]
         split_description = "official GNNet train and validation"
     else:
         train_val_idx, test_idx = next(
@@ -163,7 +173,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             raise ValueError("Topology split produced an empty partition; add more topology groups.")
         score_idx = test_idx
         split_description = "disjoint GroupShuffleSplit by topology_id"
-    score_split = "validation" if official_split else "test"
+    score_split = "expanded_development" if development_records is not None else "validation" if official_split else "test"
 
     fit_nodes = np.concatenate([np.asarray(records[int(i)]["x"], dtype=np.float32) for i in fit_idx], axis=0)
     feature_mean = fit_nodes.mean(axis=0)
@@ -201,6 +211,8 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         breakdown = {"node_count": {}, "setting": {}, "scenario": {}}
         if official_split:
             breakdown.update({"path_hops": {}, "offered_load_band": {}})
+            if development_records is not None:
+                breakdown["development_slice"] = {}
             grouped = {key: {} for key in breakdown}
             for offset, index in enumerate(score_idx):
                 row = records[int(index)]
@@ -213,6 +225,8 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
                 if len(row["x"][0]) >= 18:
                     band = bisect_right(LOAD_BANDS, row["x"][0][16])
                     grouped["offered_load_band"].setdefault(str(band), []).append(offset)
+                for label in row.get("development_slices", ()):
+                    grouped["development_slice"].setdefault(label, []).append(offset)
             for dimension, values in grouped.items():
                 for key, offsets in values.items():
                     residuals = error[offsets]
@@ -253,17 +267,21 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             order = fit_idx.copy()
             order_rng.shuffle(order)
             training_losses = []
-            for index in order:
+            for position, index in enumerate(order):
                 x, edge_index, target = model_input(index)
-                optimizer.zero_grad(set_to_none=True)
+                if position % paths_per_update == 0:
+                    optimizer.zero_grad(set_to_none=True)
+                    window_size = min(paths_per_update, len(order) - position)
                 loss = (model(x, edge_index) - target).square()
                 training_losses.append(float(loss.detach().cpu()))
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
-                optimizer.step()
+                (loss / window_size if window_size > 1 else loss).backward()
+                if (position + 1) % paths_per_update == 0 or position + 1 == len(order):
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                    optimizer.step()
             validation_loss = partition_mse(model, val_idx)
             history.append({"epoch": epoch + 1, "online_training_mse": float(np.mean(training_losses)),
-                            "validation_mse": validation_loss})
+                            "validation_mse": validation_loss,
+                            "optimizer_updates": (len(order) + paths_per_update - 1) // paths_per_update})
             if validation_loss < best_loss - min_delta:
                 best_loss = validation_loss
                 best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
@@ -287,6 +305,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
             "model": name, "target": target_name, "target_unit": target_unit,
             "records": len(records), "fit_records": len(fit_idx),
             "validation_records": len(val_idx), "test_records": len(test_idx),
+            "score_records": len(score_idx),
             "fit_topology_groups": len(set(groups[fit_idx])),
             "validation_topology_groups": len(set(groups[val_idx])),
             "test_topology_groups": len(set(groups[test_idx])),
@@ -324,6 +343,7 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
     common = {
         "target": target_name, "target_unit": target_unit, "records": len(records),
         "fit_records": len(fit_idx), "validation_records": len(val_idx), "test_records": len(test_idx),
+        "score_records": len(score_idx),
         "fit_topology_groups": len(set(groups[fit_idx])),
         "validation_topology_groups": len(set(groups[val_idx])),
         "test_topology_groups": len(set(groups[test_idx])),
@@ -390,7 +410,9 @@ def compare_models(records, out_dir="models/checkpoints", epochs=60, seed=42, hi
         "protocol": {"initialization_seed": seed, "order_and_dropout_seed": order_seed, "max_epochs": epochs,
                      "min_epochs": min_epochs, "patience": patience, "min_delta": min_delta,
                      "checkpoint_metric": "validation_mse", "hidden": hidden, "learning_rate": lr,
-                     "route_aware_rf": route_aware_rf},
+                     "route_aware_rf": route_aware_rf, "paths_per_update": paths_per_update},
     }
     (output / "model_comparison.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+    if development_records is not None:
+        return sorted(reports, key=lambda row: row["validation_breakdown"]["development_slice"]["core"]["mae"])
     return sorted(reports, key=lambda row: row["mae"])

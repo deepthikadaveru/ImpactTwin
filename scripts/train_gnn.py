@@ -17,10 +17,12 @@ p.add_argument('--validation-archives-per-stratum',type=int,default=1)
 p.add_argument('--validation-paths-per-scenario',type=int)
 p.add_argument('--validation-seed',type=int,help='Keep validation sampling fixed across training seeds')
 p.add_argument('--validation-sha256',help='Require this validation record fingerprint before training')
+p.add_argument('--development-selection',type=Path,help='Score on a separate frozen official validation manifest')
 p.add_argument('--training-selection',type=Path,help='Path manifest from sample_gnnet_coverage.py')
 p.add_argument('--sampling-method',choices=('random_paths', 'seeded', 'coverage'))
 p.add_argument('--compact-cache-dir',type=Path,help='Write and verify a fresh compact cache for the seeded pilot')
 p.add_argument('--order-seed',type=int,help='Independent seed for training order, dropout and Random Forest')
+p.add_argument('--paths-per-update',type=int,default=1,help='Accumulate this many path gradients per optimizer update')
 p.add_argument('--early-stop-patience',type=int,default=12)
 p.add_argument('--early-stop-min-epochs',type=int,default=1)
 p.add_argument('--early-stop-min-delta',type=float,default=1e-8)
@@ -29,7 +31,7 @@ p.add_argument('--out',default='models/checkpoints'); p.add_argument('--epochs',
 a = p.parse_args()
 training_options = dict(order_seed=a.order_seed, patience=a.early_stop_patience,
                         min_epochs=a.early_stop_min_epochs, min_delta=a.early_stop_min_delta,
-                        route_aware_rf=a.route_aware_rf)
+                        route_aware_rf=a.route_aware_rf, paths_per_update=a.paths_per_update)
 extra_sampling = (a.sampling_seed is not None or a.train_archives_per_stratum != 1 or a.validation_archives_per_stratum != 1
                   or a.validation_paths_per_scenario is not None or a.validation_seed is not None
                   or a.validation_sha256 is not None)
@@ -104,14 +106,44 @@ if a.gnnet_root:
         else:
             partitions.append(direct)
     rows, validation = partitions
+    development = None
+    if a.development_selection:
+        with gzip.open(a.development_selection, 'rt', encoding='utf-8') as stream:
+            benchmark = json.load(stream)
+        if benchmark['split'] != 'validation' or benchmark['historical_record_sha256'] != sampling_manifest['validation']['record_sha256']:
+            raise ValueError('Expanded benchmark requires its recorded checkpoint-validation cohort')
+        selection = defaultdict(dict)
+        membership = defaultdict(list)
+        for group, pairs in benchmark['groups'].items():
+            for scenario, index in pairs:
+                archive, row, sim = scenario.rsplit(':', 2)
+                directory, filename = archive.rsplit('/', 1)
+                src, dst = divmod(index, int(directory.rsplit('/', 1)[1]))
+                sample_id = f"validation:{directory}:{Path(filename).stem}:{sim}:{src}:{dst}"
+                membership[sample_id].append(group)
+                indices = selection[archive].setdefault(int(row), (sim, []))[1]
+                if index not in indices:
+                    indices.append(index)
+        for scenarios in selection.values():
+            for _, indices in scenarios.values():
+                indices.sort()
+        development = list(iter_gnnet_records(a.gnnet_root, 'validation', benchmark['records'], True,
+                                              path_manifest=selection))
+        digest = sha256()
+        for row in development:
+            digest.update((json.dumps(row, sort_keys=True) + '\n').encode())
+            row['development_slices'] = sorted(membership[row['sample_id']])
+        if digest.hexdigest() != benchmark['record_sha256']:
+            raise ValueError('Expanded development benchmark fingerprint differs')
+        sampling_manifest['development'] = {'records': len(development), 'record_sha256': digest.hexdigest()}
     output = Path(a.out)
     output.mkdir(parents=True, exist_ok=True)
     (output / 'sampling_manifest.json').write_text(json.dumps(sampling_manifest, indent=2), encoding='utf-8')
     reports = compare_models(rows, a.out, a.epochs, a.seed, a.hidden, validation_records=validation,
-                             **training_options)
+                             development_records=development, **training_options)
 else:
     if (a.max_records is not None or a.paths_per_scenario is not None or a.compact_cache_dir
-            or a.training_selection or a.sampling_method or extra_sampling):
+            or a.training_selection or a.sampling_method or a.development_selection or extra_sampling):
         p.error('GNNet sampling and cache options require --gnnet-root')
     reports = compare_models(load_jsonl(a.data), a.out, a.epochs, a.seed, a.hidden, **training_options)
 print(json.dumps(reports, indent=2))

@@ -56,8 +56,10 @@ class ChebLayer(nn.Module):
     """Chebyshev spectral convolution using scaled-Laplacian recurrence."""
     def __init__(self,in_dim,out_dim,k=3):
         super().__init__(); self.k=k; self.lins=nn.ModuleList(nn.Linear(in_dim,out_dim,bias=False) for _ in range(k)); self.bias=nn.Parameter(torch.zeros(out_dim))
-    def forward(self,x,edge_index):
-        laplacian=_scaled_laplacian(x,edge_index); t0=x; terms=[self.lins[0](t0)]
+    def forward(self,x,edge_index,laplacian=None):
+        if laplacian is None:
+            laplacian = _scaled_laplacian(x, edge_index)
+        t0=x; terms=[self.lins[0](t0)]
         if self.k>1:
             t1=laplacian@x; terms.append(self.lins[1](t1))
             for i in range(2,self.k):
@@ -67,7 +69,9 @@ class ChebNet(nn.Module):
     def __init__(self,in_dim,hidden=64,dropout=.15):
         super().__init__(); self.c1=ChebLayer(in_dim,hidden,3); self.c2=ChebLayer(hidden,hidden,3); self.drop=dropout; self.head=nn.Sequential(nn.Linear(hidden*2,hidden),nn.ReLU(),nn.Dropout(dropout),nn.Linear(hidden,1))
     def forward(self,x,edge_index):
-        h=F.dropout(self.c1(x,edge_index),self.drop,training=self.training); h=self.c2(h,edge_index)
+        laplacian = _scaled_laplacian(x, edge_index)
+        h=F.dropout(self.c1(x,edge_index,laplacian),self.drop,training=self.training)
+        h=self.c2(h,edge_index,laplacian if h.dtype == laplacian.dtype else None)
         return self.head(torch.cat([h.mean(0),h.max(0).values],dim=-1)).reshape(())
 
 class ResGatedLayer(nn.Module):

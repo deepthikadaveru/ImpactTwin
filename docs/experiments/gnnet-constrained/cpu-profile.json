@@ -1,0 +1,61 @@
+{
+  "paths": 96,
+  "nodes": [
+    25,
+    30,
+    35,
+    40,
+    45,
+    50
+  ],
+  "archive_and_feature_seconds": 1.7977200001478195,
+  "tensor_seconds": 0.010213300120085478,
+  "scope": "One warm CPU profile pass, fresh weights, raw features, one optimizer step per path; concurrent read-only census work",
+  "seconds": {
+    "GraphSAGE": {
+      "forward": 0.09522989811375737,
+      "backward": 0.08576509961858392,
+      "optimizer_and_clip": 0.16151790134608746
+    },
+    "ChebNet": {
+      "forward": 0.1090537030249834,
+      "backward": 0.09345479821786284,
+      "optimizer_and_clip": 0.1774809993803501
+    },
+    "ResGatedGCN": {
+      "forward": 0.18137929867953062,
+      "backward": 0.21739959763363004,
+      "optimizer_and_clip": 0.3321083006449044
+    },
+    "GraphTransformer": {
+      "forward": 0.20902489963918924,
+      "backward": 0.2393913995474577,
+      "optimizer_and_clip": 0.3149210009723902
+    }
+  },
+  "gradient_accumulation": {
+    "model": "GraphTransformer",
+    "paths": 96,
+    "scope": "3 passes per setting, fresh weights, concurrent audit; timing only",
+    "measurements": {
+      "1": {
+        "median_seconds": 0.7844826001673937,
+        "seconds": [
+          0.7550937999039888,
+          0.7844826001673937,
+          0.9917879998683929
+        ],
+        "updates_per_pass": 96
+      },
+      "8": {
+        "median_seconds": 0.57695969985798,
+        "seconds": [
+          0.5682558999396861,
+          0.6615017000585794,
+          0.57695969985798
+        ],
+        "updates_per_pass": 12
+      }
+    }
+  }
+}
