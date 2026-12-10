@@ -1,8 +1,12 @@
 # Product design and first integrated workspace
 
+## Network Studio (2026-12-10)
+
+The default workspace opens the verified example. The project explorer offers a blank design, templates and an import. Users edit on the canvas or in the inspector, compare a selected route with a saved revision, then save or export the comparison. A route that loses reachability and declared traffic at or above configured capacity receive evidence-based explanations. The example links to the existing administrator planner and its matching laboratory recordings. Read the [architecture audit and acceptance matrix](NETWORK_STUDIO_ROADMAP.md).
+
 ## Administrator workflow (2026-12-10)
 
-The default screen is **Plan a change**. It shows the saved five-router FRR configuration, then lets an administrator review an outgoing OSPF cost, simulate a two-direction link failure, or propose a directional bandwidth cap with declared traffic. A revision fingerprint prevents comparing a proposal against a changed saved baseline. Unknown physical capacities remain unknown.
+**Plan a change** shows the saved five-router FRR configuration. Use it to review an outgoing OSPF cost, simulate a two-direction link failure, or propose a directional bandwidth cap with declared traffic. A revision fingerprint prevents comparing a proposal against a changed saved baseline. Unknown physical capacities remain unknown.
 
 The impact review answers who loses connectivity, who loses a next-hop choice, and where declared traffic exceeds a configured cap. Current and proposed topologies share fixed positions. Inspect individual source/destination routes or open the full routing table only when needed. Alternatives calculate a keep-current option and, when applicable, a smaller change or a cap at the declared offer. Performance estimates abstain in the five-router lab domain. An OSPF metric is a routing weight and is never displayed as delay.
 

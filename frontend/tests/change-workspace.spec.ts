@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome' });
+const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 
 test('reviews recorded FRR routing, restores and separates measured RTT', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1050 });
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Lab evidence' }).click();
   await expect(page.getByRole('heading', { name: 'Lab intervention evidence' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Selected route through the five-router lab/ })).toBeVisible();
@@ -30,7 +31,7 @@ test('reviews recorded FRR routing, restores and separates measured RTT', async 
 
 test('handles missing evidence and a failed request without inventing metrics', async ({ page }) => {
   await page.route('**/api/lab/trials', (route) => route.fulfill({ json: null }));
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Lab evidence' }).click();
   await expect(page.getByText('No automated trial evidence has been collected on this instance.')).toBeVisible();
   await page.unroute('**/api/lab/trials');
@@ -40,7 +41,7 @@ test('handles missing evidence and a failed request without inventing metrics', 
 });
 
 test('compares recorded failure and combined traffic evidence', async ({ page }, testInfo) => {
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Lab evidence' }).click();
   const trial = page.getByRole('combobox', { name: 'Trial', exact: true });
   await trial.selectOption({ label: '1 · R1–R2 link failure' });

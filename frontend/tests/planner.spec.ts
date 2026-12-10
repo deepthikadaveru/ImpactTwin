@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome' });
+const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 
 test('a first visit leads from baseline through a cost proposal to matched evidence', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Open verified lab planner' }).click();
   await expect(page.getByRole('heading', { name: 'Plan a network change' })).toBeVisible();
   await expect(page.getByText('Saved FRR startup configuration')).toBeVisible();
   await expect(page.getByLabel('Proposed OSPF cost')).toHaveValue('50');
@@ -31,7 +33,8 @@ test('a first visit leads from baseline through a cost proposal to matched evide
 
 test('a bridge failure shows outage and a retaining-link alternative on mobile', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Plan a change' }).click();
   await page.getByLabel('Change type').selectOption('failure');
   await page.getByLabel('Physical link').selectOption('r4-r5');
   await page.getByRole('button', { name: 'Review impact', exact: true }).click();
@@ -45,7 +48,8 @@ test('a bridge failure shows outage and a retaining-link alternative on mobile',
 });
 
 test('bandwidth compares declared demand and clears results after editing', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Plan a change' }).click();
   await page.getByLabel('Change type').selectOption('bandwidth');
   await page.getByRole('button', { name: 'Review impact', exact: true }).click();
   await expect(page.getByText(/Declared demand is 400% of the cap/)).toBeVisible();
@@ -59,7 +63,8 @@ test('bandwidth compares declared demand and clears results after editing', asyn
 });
 
 test('research details stay behind disclosure and the active plan stays available', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Plan a change' }).click();
   await page.getByLabel('Proposed OSPF cost').fill('35');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('button', { name: 'Research & audit' }).click();

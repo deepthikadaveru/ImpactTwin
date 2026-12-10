@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
-import { FlaskConical, Network, ScrollText } from 'lucide-react';
+import { FlaskConical, GitCompareArrows, Network, ScrollText } from 'lucide-react';
 import { api, apiUrl, exportUrl } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
+import Studio from './Studio';
 import './planner.css';
 
-type Page = 'Plan a change' | 'Lab evidence' | 'Research & audit';
+type Page = 'Network Studio' | 'Plan a change' | 'Lab evidence' | 'Research & audit';
 const pages = [
-  { name: 'Plan a change', icon: Network },
+  { name: 'Network Studio', icon: Network },
+  { name: 'Plan a change', icon: GitCompareArrows },
   { name: 'Lab evidence', icon: FlaskConical },
   { name: 'Research & audit', icon: ScrollText },
 ] as const;
 
 export default function App() {
-  const [page, setPage] = useState<Page>('Plan a change');
+  const [page, setPage] = useState<Page>('Network Studio');
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [evidenceError, setEvidenceError] = useState(false);
   const [topology, setTopology] = useState<Topology | null>(null);
@@ -35,7 +37,7 @@ export default function App() {
   return <div className="administrator">
     <header className="admin-header">
       <div className="admin-header-inner">
-        <button className="admin-brand" onClick={() => navigate('Plan a change')}><Network size={22}/> ImpactTwin</button>
+        <button className="admin-brand" onClick={() => navigate('Network Studio')}><Network size={22}/> ImpactTwin</button>
         <nav aria-label="Main navigation">
           {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
             onClick={() => { setTrial(undefined); navigate(name); }}><Icon size={15}/>{name}</button>)}
@@ -45,6 +47,9 @@ export default function App() {
       </div>
     </header>
     <main className="admin-main">
+      <div hidden={page !== 'Network Studio'}>
+        <Studio showLabPlanner={() => navigate('Plan a change')}/>
+      </div>
       <div hidden={page !== 'Plan a change'}>
         <Planner evidence={evidence} evidenceError={evidenceError} showTrial={(key) => { setTrial(key); navigate('Lab evidence'); }}/>
       </div>

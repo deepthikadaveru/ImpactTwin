@@ -1,3 +1,11 @@
+# Versioned Network Studio (2026-12-10)
+
+- Synchronized base `9c25788`. Build, import and save separate topology projects, then review a draft against a saved revision using exact routing. The verified five-router example remains read-only and opens the existing lab planner. See the [architecture audit and acceptance matrix](docs/NETWORK_STUDIO_ROADMAP.md).
+- A six-router ring retained route metric 30 when increasing one outgoing cost from 10 to 50 removed one of two next hops. A configured linear design flagged 8 Mb/s on a 2 Mb/s link as 400% offered load and detected a route outage after removing the link. An API regression computed a 120-device route. None of these Studio reviews used a performance model or live intervention.
+- `.\.venv\Scripts\python.exe -m pytest -q` passed 72 tests in 12.76 s with the existing Starlette/httpx warning. `npm --prefix frontend run build` passed. From `frontend`, `npx --no-install playwright test --workers=1 --output=../data/processed/lab/playwright-studio-milestone --reporter=line` passed 10 Chrome tests in 14.1 s with `IMPACTTWIN_TEST_URL=http://127.0.0.1:5174/` and a separate SQLite test database. Captured desktop and 390 px mobile screenshots under that output directory.
+- The normal local API found all five existing FRR containers by read-only inventory. No training process matched the campaign or GNN entry points. Saved GraphSAGE and ChebNet reports remained paused at 1,248,900 and 921,300 distinct paths across 21,900 scenarios each. No training or official final-test evaluation ran.
+- Next gate: prepare a deployment plan bound to one immutable project revision, and prove runtime resource and routing parity before exposing any custom lab controls. Project-linked measurements and calibrated performance targets remain open.
+
 # Administrator change planner (2026-12-10)
 
 - Base `b3c441d`, synchronized. Replaced the landing dashboard with [the administrator workflow](docs/PRODUCT_DESIGN.md#administrator-workflow-2026-12-10). Plan OSPF cost, link failure or directional bandwidth against the saved baseline. See affected routes, compare alternatives, review a matching recorded lab trial, or prepare a verified local validation command. Archived recordings remain visible without a running lab.

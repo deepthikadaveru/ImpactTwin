@@ -18,11 +18,13 @@ from .services.lab import LabAdapter
 from .services.ml import status as model_status,train_baseline
 from .services.prediction_support import lab_prediction_support
 from .services.planner import Draft, baseline as planner_baseline, review as planner_review
+from .services.studio import router as studio_router
 from .services.topology import load_topology,graph_from_config,validate_topology
 @asynccontextmanager
 async def lifespan(app):
     Path(settings.data_dir).mkdir(parents=True,exist_ok=True);Path("models/checkpoints").mkdir(parents=True,exist_ok=True);Base.metadata.create_all(bind=engine);yield
 app=FastAPI(title="ImpactTwin API",version="1.0.0",description="Automated network change-impact research platform",lifespan=lifespan)
+app.include_router(studio_router)
 app.add_middleware(CORSMiddleware,allow_origins=settings.origins,allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 @app.get("/api/health")
 def health():return {"status":"ok","service":"ImpactTwin API","time":datetime.now(timezone.utc).isoformat()}
