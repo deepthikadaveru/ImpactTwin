@@ -44,6 +44,25 @@ def save_report(path, report):
     pending.replace(path)
 
 
+def read_ospf_snapshot(frr, addresses):
+    routes, neighbors = {}, []
+    for router in addresses:
+        entries = json.loads(frr(router, "show ip route ospf json"))
+        for destination, address in addresses.items():
+            if destination == router:
+                continue
+            selected = [row for row in entries.get(f"{address}/32", [])
+                        if row.get("installed") and row.get("selected")]
+            if len(selected) == 1:
+                row = selected[0]
+                next_hops = sorted(h["ip"] for h in row["nexthops"] if h.get("fib") and h.get("active") and "ip" in h)
+                routes[f"{router}:{destination}"] = {"metric": row["metric"], "next_hops": next_hops}
+        state = json.loads(frr(router, "show ip ospf neighbor json")).get("neighbors", {})
+        neighbors.extend([router, peer, row["ifaceName"].split(":")[0]]
+                         for peer, rows in state.items() for row in rows if row["converged"] == "Full")
+    return {"routes": routes, "full_neighbors": sorted(neighbors)}
+
+
 class CostTrial:
     def __init__(self, lab):
         self.lab = lab
@@ -132,24 +151,10 @@ class CostTrial:
             self.configure(HIGH_COST if action == "ospf_cost_change" else BASE_COST)
 
     def snapshot(self):
-        current = {}
-        neighbors = []
-        for router in NODES:
-            entries = json.loads(self.frr(router, "show ip route ospf json"))
-            for _, dst in (pair for pair in PAIRS if pair[0] == router):
-                selected = [row for row in entries.get(f"{ADDRESSES[dst]}/32", [])
-                            if row.get("installed") and row.get("selected")]
-                if len(selected) == 1:
-                    row = selected[0]
-                    next_hops = sorted(h["ip"] for h in row["nexthops"] if h.get("fib") and h.get("active") and "ip" in h)
-                    current[f"{router}:{dst}"] = {"metric": row["metric"], "next_hops": next_hops}
-            state = json.loads(self.frr(router, "show ip ospf neighbor json")).get("neighbors", {})
-            neighbors.extend([router, peer, row["ifaceName"].split(":")[0]]
-                             for peer, rows in state.items() for row in rows if row["converged"] == "Full")
+        snapshot = read_ospf_snapshot(self.frr, ADDRESSES)
         port = json.loads(self.frr(SOURCE, "show ip ospf interface eth1 json")).get("interfaces", {}).get("eth1")
         up = {node: "UP" in self.interface_flags(node, interface) for node, interface in FAILURE}
-        return {"cost": port.get("cost") if port else None, "routes": current, "full_neighbors": sorted(neighbors),
-                "link_admin_up": up}
+        return snapshot | {"cost": port.get("cost") if port else None, "link_admin_up": up}
 
     def converge(self, expected, cost, timeout=80, *, failed=False):
         neighbors = sorted([a[0], ADDRESSES[b[0]], a[1]] for pair in self.links

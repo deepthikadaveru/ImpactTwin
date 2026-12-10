@@ -119,3 +119,30 @@ test('connects traffic to a configured capacity risk and reviews a link removal'
   await expect(page.getByText(/previously reachable routes become unreachable/)).toBeVisible();
   await expect(page.getByText('Unreachable in this topology.')).toBeVisible();
 });
+
+test('preflights a saved lab revision and downloads the review bundle after addressing', async ({ page }, testInfo) => {
+  await page.goto(app);
+  await expect(page.getByRole('heading', { name: 'Five-router FRR lab' })).toBeVisible();
+  await page.getByText('New network', { exact: true }).click();
+  await page.getByLabel('Project name', { exact: true }).fill('Lab bundle ' + Date.now());
+  await page.getByLabel('Topology template').selectOption('ring');
+  await page.getByLabel('Device count').fill('3');
+  await page.getByRole('button', { name: 'Create network' }).click();
+  await page.getByText('Prepare for lab validation', { exact: true }).click();
+  await page.getByRole('button', { name: 'Check saved version' }).click();
+  await expect(page.getByText('Configuration needs changes')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download lab bundle' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Assign IPv4 addresses' }).click();
+  await expect(page.getByText('Save a new version to include your current proposal in the bundle.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save new version' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved version 2.');
+  await page.getByText('Prepare for lab validation', { exact: true }).click();
+  await page.getByRole('button', { name: 'Check saved version' }).click();
+  await expect(page.getByText('Bundle ready for offline review')).toBeVisible();
+  await expect(page.getByText(/6 expected directed OSPF neighbor entries/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download lab bundle' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^it-.*-v2\.zip$/);
+  await expect(page.getByRole('region', { name: 'Topology canvas' })).toHaveCount(1);
+  await page.locator('details.studio-lab').screenshot({ path: testInfo.outputPath('studio-lab-bundle.png') });
+});

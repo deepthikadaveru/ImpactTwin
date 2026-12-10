@@ -3,6 +3,7 @@ import { FolderPlus, Network, Plus, Route as RouteIcon, Save } from 'lucide-reac
 import { api } from './api';
 import StudioCanvas from './StudioCanvas';
 import StudioInspector, { TrafficEditor } from './StudioInspector';
+import StudioLabPlan from './StudioLabPlan';
 import { projectUrl, type Connection, type Device, type Project, type Revision, type Route, type Selection,
   type Snapshot, type StudioDocument, type StudioReview } from './studioTypes';
 import './studio.css';
@@ -292,7 +293,7 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
             </div>
             <p>Drag a device to move it. Connect its right handle to another device’s left handle, or use the route controls below.</p>
           </section>}
-          <StudioCanvas key={saved.id + ':' + saved.loaded_revision} document={visibleDoc} selection={selection}
+          <StudioCanvas key={'canvas:' + saved.id + ':' + saved.loaded_revision} document={visibleDoc} selection={selection}
             readonly={readOnly || showing === 'baseline'} connect={connect} select={setSelection} move={move}
             route={routeFor(showing)} loads={review?.[showing].links} focus={focus}/>
           <section className="workspace-card studio-route">
@@ -321,6 +322,8 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
             </>}
           </section>
           <TrafficEditor document={document} change={change} readonly={readOnly}/>
+          {!saved.example && !saved.archived && <StudioLabPlan key={'lab:' + saved.id + ':' + saved.loaded_revision}
+            id={saved.id} revision={saved.loaded_revision} dirty={dirty}/>}
         </div>
         <div className="studio-context">
           <div className="workspace-card studio-search"><label>Find device<select disabled={busy} value={focus ?? ''} onChange={(e) => {

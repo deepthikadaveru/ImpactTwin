@@ -1,10 +1,15 @@
 from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
+import json
+from zipfile import ZipFile
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+import yaml
 
 from impacttwin.db import Base, get_db
 from impacttwin.services.studio import router
@@ -137,3 +142,49 @@ def test_addressing_and_import_validate_configuration(studio):
     assert (first["cost"], first["reverse_cost"], second["reverse_cost"]) == (7, 19, None)
     assert studio.post(STUDIO + "/import-graphml", json={"name": "Unsupported",
                       "xml": "<!DOCTYPE graphml>" + xml}).status_code == 422
+
+
+def test_offline_lab_bundle_uses_only_the_versioned_saved_configuration(studio):
+    project = create(studio, size=4)
+    url = f"{STUDIO}/{project['id']}"
+    lab_url = url + "/lab-plan"
+    assert studio.get(lab_url, params={"revision": 1}).json()["status"] == "blocked"
+    assert studio.get(lab_url, params={"revision": 1, "download": True}).status_code == 422
+    doc = studio.post(STUDIO + "/tools/address", json=project["document"]).json()
+    doc["links"][0].update(cost=50, capacity_mbps=12)
+    doc["demands"] = [{"source": "r1", "target": "r3", "mbps": 8}]
+    assert studio.put(url, json={"revision": 1, "name": "Campus", "document": doc}).status_code == 200
+    params = {"revision": 2, "download": True}
+    result = studio.get(lab_url, params=params)
+    assert result.status_code == 200
+    assert result.content == studio.get(lab_url, params=params).content
+    assert result.headers["content-type"] == "application/zip"
+    with ZipFile(BytesIO(result.content)) as bundle:
+        manifest = json.loads(bundle.read("manifest.json"))
+        assert manifest["project_id"] == project["id"] and manifest["revision"] == 2
+        assert manifest["expected_adjacencies"] == 8 and not manifest["deployment_verified"]
+        assert len(manifest["limits"]) == 2
+        for filename, digest in manifest["sha256"].items():
+            assert sha256(bundle.read(filename)).hexdigest() == digest
+        topology = yaml.safe_load(bundle.read("topology.clab.yml"))
+        assert topology["name"] != "impacttwin"
+        assert topology["mgmt"] == {"network": topology["name"] + "-mgmt", "ipv4-subnet": "auto", "ipv6-subnet": "auto"}
+        assert topology["topology"]["defaults"] == {"kind": "linux", "image": "impacttwin/frr:1.0"}
+        assert topology["topology"]["links"][0]["endpoints"] == ["r1:eth1", "r2:eth1"]
+        assert topology["topology"]["nodes"]["r1"]["binds"] == ["frr/configs/r1.conf:/etc/frr/frr.conf:ro"]
+        first = bundle.read("frr/configs/r1.conf").decode()
+        reverse = bundle.read("frr/configs/r2.conf").decode()
+        assert "interface eth1\n ip address 10.64.0.1/30\n ip ospf area 0.0.0.0\n ip ospf cost 50" in first
+        assert "interface eth1\n ip address 10.64.0.2/30\n ip ospf area 0.0.0.0\n ip ospf cost 10" in reverse
+    assert studio.get(lab_url, params={"revision": 1}).json()["status"] == "blocked"
+
+
+def test_lab_constraints_keep_unsupported_designs_in_analysis(studio):
+    project = create(studio, size=6)
+    url = f"{STUDIO}/{project['id']}"
+    doc = studio.post(STUDIO + "/tools/address", json=project["document"]).json()
+    doc["links"][0].update(reverse_cost=None, source_port="eth0", source_ip="10.255.0.1/30", target_ip="10.255.0.2/30")
+    assert studio.put(url, json={"revision": 1, "name": "Campus", "document": doc}).status_code == 200
+    result = studio.get(url + "/lab-plan", params={"revision": 2}).json()
+    assert result["status"] == "blocked"
+    assert len(result["blockers"]) == 4

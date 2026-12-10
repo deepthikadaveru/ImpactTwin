@@ -1,5 +1,7 @@
 # Containerlab and FRRouting readiness
 
+The versioned Studio bundle has passed a generated three-router startup and cleanup check in a separate management network. The five-router lab remained operational. Dynamic intervention and browser execution have separate acceptance gates. [Generated lab smoke test](experiments/lab/studio-generated-smoke.md)
+
 Read-only assessment on 2026-12-09. Deployment was blocked by the local runtime and a missing per-node configuration binding at assessment time. See the subsequent repository-only update below.
 
 | Check | Observed result |

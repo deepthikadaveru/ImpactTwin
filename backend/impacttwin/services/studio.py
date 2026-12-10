@@ -22,6 +22,7 @@ from ..studio_models import (
 )
 from .exact_network import compare_networks
 from .planner import baseline as lab_baseline
+from .studio_lab import bundle_zip, plan_bundle
 from .topology import PATH
 
 router = APIRouter(prefix="/api/studio/projects", tags=["Network Studio"])
@@ -236,6 +237,20 @@ def restore(project_id: str, db: Session = Depends(get_db)):
     project.archived_at = None
     db.commit()
     return Response(status_code=204)
+
+
+@router.get("/{project_id}/lab-plan")
+def lab_plan(project_id: str, revision: int, download: bool = False, db: Session = Depends(get_db)):
+    saved = snapshot(db, project_id, revision)
+    if saved["example"] or saved["archived"]:
+        raise HTTPException(409, "Open an active custom project to prepare a lab bundle.")
+    plan, files = plan_bundle(project_id, revision, saved["document"])
+    if not download:
+        return plan
+    if not files:
+        raise HTTPException(422, " ".join(plan["blockers"]))
+    return Response(bundle_zip(files), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{plan["lab_name"]}.zip"'})
 
 
 def routing_state(document, inspected_pairs):

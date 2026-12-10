@@ -1,0 +1,344 @@
+{
+    "manifest":  {
+                     "project_id":  "feac730e-de65-463f-be55-75696488a82e",
+                     "revision":  2,
+                     "router_count":  3,
+                     "link_count":  3,
+                     "blockers":  [
+
+                                  ],
+                     "limits":  [
+
+                                ],
+                     "status":  "ready_for_offline_review",
+                     "lab_name":  "it-feac730ede65463fbe5575696488a82e-v2",
+                     "image":  "impacttwin/frr:1.0",
+                     "expected_adjacencies":  6,
+                     "format":  "impacttwin.lab-bundle.v1",
+                     "device_mapping":  {
+                                            "r1":  "r1",
+                                            "r2":  "r2",
+                                            "r3":  "r3"
+                                        },
+                     "loopbacks":  {
+                                       "r1":  "10.255.0.1",
+                                       "r2":  "10.255.0.2",
+                                       "r3":  "10.255.0.3"
+                                   },
+                     "deployment_verified":  false,
+                     "sha256":  {
+                                    "topology.clab.yml":  "04c5f8d7ca3c00b80dd5a56640603e49398119088e2de1410e32a4cd15b0f559",
+                                    "design.json":  "05d4d4c52847a1253eef2a1f41c8d1699fe3cf6c131f0dcefa2d944960807bca",
+                                    "frr/configs/r1.conf":  "1cb97886e83e8fbd9d7d4d51cc7110702c563cfd0b1b1637f61dc98f272ab3c5",
+                                    "frr/configs/r2.conf":  "d6e8d0304c9fc393ce1b293756e576464c706570cc3dbb96c8188ffec8f2e90e",
+                                    "frr/configs/r3.conf":  "fa1858184f77ed03c78db16ef30977f21eeba906dac1b6606fded1fcf533140e"
+                                }
+                 },
+    "input":  {
+                  "format":  "impacttwin.network.v1",
+                  "nodes":  [
+                                {
+                                    "id":  "r1",
+                                    "name":  "Router 1",
+                                    "kind":  "router",
+                                    "x":  0.0,
+                                    "y":  -170.0
+                                },
+                                {
+                                    "id":  "r2",
+                                    "name":  "Router 2",
+                                    "kind":  "router",
+                                    "x":  147.0,
+                                    "y":  85.0
+                                },
+                                {
+                                    "id":  "r3",
+                                    "name":  "Router 3",
+                                    "kind":  "router",
+                                    "x":  -147.0,
+                                    "y":  85.0
+                                }
+                            ],
+                  "links":  [
+                                {
+                                    "id":  "link-1",
+                                    "source":  "r1",
+                                    "target":  "r2",
+                                    "source_port":  "eth1",
+                                    "target_port":  "eth1",
+                                    "cost":  50,
+                                    "reverse_cost":  10,
+                                    "capacity_mbps":  null,
+                                    "reverse_capacity_mbps":  null,
+                                    "source_ip":  "10.64.0.1/30",
+                                    "target_ip":  "10.64.0.2/30"
+                                },
+                                {
+                                    "id":  "link-2",
+                                    "source":  "r2",
+                                    "target":  "r3",
+                                    "source_port":  "eth2",
+                                    "target_port":  "eth2",
+                                    "cost":  10,
+                                    "reverse_cost":  10,
+                                    "capacity_mbps":  null,
+                                    "reverse_capacity_mbps":  null,
+                                    "source_ip":  "10.64.0.5/30",
+                                    "target_ip":  "10.64.0.6/30"
+                                },
+                                {
+                                    "id":  "link-3",
+                                    "source":  "r3",
+                                    "target":  "r1",
+                                    "source_port":  "eth3",
+                                    "target_port":  "eth3",
+                                    "cost":  10,
+                                    "reverse_cost":  10,
+                                    "capacity_mbps":  null,
+                                    "reverse_capacity_mbps":  null,
+                                    "source_ip":  "10.64.0.9/30",
+                                    "target_ip":  "10.64.0.10/30"
+                                }
+                            ],
+                  "demands":  [
+
+                              ]
+              },
+    "evidence":  {
+                     "project_id":  "feac730e-de65-463f-be55-75696488a82e",
+                     "revision":  2,
+                     "lab_name":  "it-feac730ede65463fbe5575696488a82e-v2",
+                     "expected_routes":  {
+                                             "r1:r2":  {
+                                                           "metric":  20,
+                                                           "next_hops":  [
+                                                                             "10.64.0.9"
+                                                                         ]
+                                                       },
+                                             "r1:r3":  {
+                                                           "metric":  10,
+                                                           "next_hops":  [
+                                                                             "10.64.0.9"
+                                                                         ]
+                                                       },
+                                             "r2:r1":  {
+                                                           "metric":  10,
+                                                           "next_hops":  [
+                                                                             "10.64.0.1"
+                                                                         ]
+                                                       },
+                                             "r2:r3":  {
+                                                           "metric":  10,
+                                                           "next_hops":  [
+                                                                             "10.64.0.6"
+                                                                         ]
+                                                       },
+                                             "r3:r1":  {
+                                                           "metric":  10,
+                                                           "next_hops":  [
+                                                                             "10.64.0.10"
+                                                                         ]
+                                                       },
+                                             "r3:r2":  {
+                                                           "metric":  10,
+                                                           "next_hops":  [
+                                                                             "10.64.0.5"
+                                                                         ]
+                                                       }
+                                         },
+                     "expected_neighbors":  [
+                                                [
+                                                    "r1",
+                                                    "10.255.0.2",
+                                                    "eth1"
+                                                ],
+                                                [
+                                                    "r1",
+                                                    "10.255.0.3",
+                                                    "eth3"
+                                                ],
+                                                [
+                                                    "r2",
+                                                    "10.255.0.1",
+                                                    "eth1"
+                                                ],
+                                                [
+                                                    "r2",
+                                                    "10.255.0.3",
+                                                    "eth2"
+                                                ],
+                                                [
+                                                    "r3",
+                                                    "10.255.0.1",
+                                                    "eth3"
+                                                ],
+                                                [
+                                                    "r3",
+                                                    "10.255.0.2",
+                                                    "eth2"
+                                                ]
+                                            ],
+                     "deploy_seconds":  2.05,
+                     "deploy_status":  0,
+                     "image_id":  "sha256:cee1ac55b74d3f328d7d6c66832fe74530a823a301cad4b902790dd400af898e",
+                     "convergence_from_deploy_return_seconds":  59.14,
+                     "observed":  {
+                                      "routes":  {
+                                                     "r1:r2":  {
+                                                                   "metric":  20,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.9"
+                                                                                 ]
+                                                               },
+                                                     "r1:r3":  {
+                                                                   "metric":  10,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.9"
+                                                                                 ]
+                                                               },
+                                                     "r2:r1":  {
+                                                                   "metric":  10,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.1"
+                                                                                 ]
+                                                               },
+                                                     "r2:r3":  {
+                                                                   "metric":  10,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.6"
+                                                                                 ]
+                                                               },
+                                                     "r3:r1":  {
+                                                                   "metric":  10,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.10"
+                                                                                 ]
+                                                               },
+                                                     "r3:r2":  {
+                                                                   "metric":  10,
+                                                                   "next_hops":  [
+                                                                                     "10.64.0.5"
+                                                                                 ]
+                                                               }
+                                                 },
+                                      "full_neighbors":  [
+                                                             [
+                                                                 "r1",
+                                                                 "10.255.0.2",
+                                                                 "eth1"
+                                                             ],
+                                                             [
+                                                                 "r1",
+                                                                 "10.255.0.3",
+                                                                 "eth3"
+                                                             ],
+                                                             [
+                                                                 "r2",
+                                                                 "10.255.0.1",
+                                                                 "eth1"
+                                                             ],
+                                                             [
+                                                                 "r2",
+                                                                 "10.255.0.3",
+                                                                 "eth2"
+                                                             ],
+                                                             [
+                                                                 "r3",
+                                                                 "10.255.0.1",
+                                                                 "eth3"
+                                                             ],
+                                                             [
+                                                                 "r3",
+                                                                 "10.255.0.2",
+                                                                 "eth2"
+                                                             ]
+                                                         ]
+                                  },
+                     "probes":  {
+                                    "r1:r2":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.8706666666666667,
+                                                  "samples_ms":  [
+                                                                     2.056,
+                                                                     0.224,
+                                                                     0.332
+                                                                 ]
+                                              },
+                                    "r1:r3":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.2733333333333333,
+                                                  "samples_ms":  [
+                                                                     0.697,
+                                                                     0.062,
+                                                                     0.061
+                                                                 ]
+                                              },
+                                    "r2:r1":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.11033333333333334,
+                                                  "samples_ms":  [
+                                                                     0.099,
+                                                                     0.109,
+                                                                     0.123
+                                                                 ]
+                                              },
+                                    "r2:r3":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.2533333333333333,
+                                                  "samples_ms":  [
+                                                                     0.579,
+                                                                     0.09,
+                                                                     0.091
+                                                                 ]
+                                              },
+                                    "r3:r1":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.14366666666666666,
+                                                  "samples_ms":  [
+                                                                     0.211,
+                                                                     0.119,
+                                                                     0.101
+                                                                 ]
+                                              },
+                                    "r3:r2":  {
+                                                  "transmitted":  3,
+                                                  "received":  3,
+                                                  "packet_loss_rate":  0.0,
+                                                  "rtt_ms":  0.08233333333333333,
+                                                  "samples_ms":  [
+                                                                     0.08,
+                                                                     0.075,
+                                                                     0.092
+                                                                 ]
+                                              }
+                                },
+                     "docker_stats_snapshot":  [
+                                                   "clab-it-feac730ede65463fbe5575696488a82e-v2-r1 18.15MiB / 7.603GiB 0.00%",
+                                                   "clab-it-feac730ede65463fbe5575696488a82e-v2-r2 17.92MiB / 7.603GiB 0.01%",
+                                                   "clab-it-feac730ede65463fbe5575696488a82e-v2-r3 18.15MiB / 7.603GiB 0.00%"
+                                               ],
+                     "docker_writable_layer_snapshot":  [
+                                                            "clab-it-feac730ede65463fbe5575696488a82e-v2-r1 193kB (virtual 192MB)",
+                                                            "clab-it-feac730ede65463fbe5575696488a82e-v2-r2 193kB (virtual 192MB)",
+                                                            "clab-it-feac730ede65463fbe5575696488a82e-v2-r3 193kB (virtual 192MB)"
+                                                        ],
+                     "destroy_status":  0,
+                     "remaining_test_containers":  [
+
+                                                   ],
+                     "remaining_test_networks":  [
+
+                                                 ],
+                     "verified_example_unchanged":  true
+                 }
+}

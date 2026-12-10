@@ -1,3 +1,11 @@
+# Generated lab validation (2026-12-10)
+
+- Synchronized base `818cc72`. Network Studio can preflight and export an immutable saved revision as an FRR bundle. It includes startup configurations, a separate management network and a file-checksum manifest. The API performs no runtime mutation.
+- Ran `containerlab deploy --dry-run --topo <fixture>/topology.clab.yml --timeout 45s`, then the bounded local deploy and scoped destroy in Debian WSL2. The generated three-router lab deployed in 2.05 s and matched all six calculated installed routes and six Full neighbor entries after 59.14 s of readback. All 18 connectivity probes returned. Cleanup removed the three test containers and their network. The existing five-router configuration retained its captured routes, neighbor state and container identities. [Procedure and raw receipt](docs/experiments/lab/studio-generated-smoke.md)
+- Idle Docker snapshot was 54.22 MiB across the three routers at 0.00–0.01% per-container CPU. Writable layers were 193 kB each. Bundle size was 2,253 bytes. Peak resources and workload behavior remain unmeasured.
+- `.\.venv\Scripts\python.exe -m pytest -q` passed 74 tests in 15.80 s with the existing Starlette/httpx warning. `npm --prefix frontend run build` passed. From `frontend`, `npx --no-install playwright test --workers=1 --output=../data/processed/lab/playwright-studio-release --reporter=line` passed 11 Chrome tests in 21.7 s using the isolated test API at port 8001 and frontend at 5174. The output contains desktop/mobile route views and the lab preparation panel.
+- Next: bind the supported intervention runner to immutable project and runtime identities, then prove a custom change and restoration with independent measurements. Training, transfer calibration and final-test evaluation did not run.
+
 # Versioned Network Studio (2026-12-10)
 
 - Synchronized base `9c25788`. Build, import and save separate topology projects, then review a draft against a saved revision using exact routing. The verified five-router example remains read-only and opens the existing lab planner. See the [architecture audit and acceptance matrix](docs/NETWORK_STUDIO_ROADMAP.md).

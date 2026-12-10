@@ -6,7 +6,7 @@
 .studio-project-list button svg{flex:none;margin-top:3px;color:var(--accent)}
 .studio-project-list button[aria-current=true]{background:var(--wash);border-color:#bedbd2}
 .studio-project-list small,.studio-canvas-bar small,.studio-interface small{display:block;color:var(--sub);font-size:11px;margin-top:3px}
-.studio-projects summary,.studio-inspector summary,.studio-traffic summary{cursor:pointer;font-weight:750}
+.studio-projects summary,.studio-inspector summary,.studio-traffic summary,.studio-lab summary{cursor:pointer;font-weight:750}
 .studio-projects .control{width:100%;white-space:normal}
 .studio-create,.studio-fields{display:grid;gap:8px;margin:8px 0}
 .studio-fields{grid-template-columns:1fr 1fr}
@@ -17,7 +17,8 @@
 .studio-layout fieldset{min-width:0;border:0;padding:0;margin:0}
 .studio-layout .workspace-card{margin-bottom:12px}
 .studio-layout .control,.studio-layout .action{padding:7px 10px;min-height:33px;font-size:12px}
-.studio-project-header,.studio-tools,.studio-route,.studio-traffic{padding:14px}
+.studio-project-header,.studio-tools,.studio-route,.studio-traffic,.studio-lab{padding:14px}
+.studio-lab-result{padding-top:12px;font-size:13px}
 .studio-tools p,.studio-help{font-size:12px;color:var(--sub)}
 .studio-notice{padding:8px 12px;border:1px solid #b7d8cc;border-radius:5px;background:#e7f5ed;color:#075849!important}
 .studio-canvas{border:1px solid var(--rule);border-radius:9px;background:white;overflow:hidden;margin-bottom:12px;min-width:0}

@@ -4,6 +4,8 @@
 
 The default workspace opens the verified example. The project explorer offers a blank design, templates and an import. Users edit on the canvas or in the inspector, compare a selected route with a saved revision, then save or export the comparison. A route that loses reachability and declared traffic at or above configured capacity receive evidence-based explanations. The example links to the existing administrator planner and its matching laboratory recordings. Read the [architecture audit and acceptance matrix](NETWORK_STUDIO_ROADMAP.md).
 
+**Prepare for lab validation** checks a saved revision and explains missing addresses, incompatible interfaces or unsupported topology size. Eligible designs can export a checksummed bundle. The panel communicates expected neighbor count and separates preparation from runtime verification. [Generated lab smoke test](experiments/lab/studio-generated-smoke.md)
+
 ## Administrator workflow (2026-12-10)
 
 **Plan a change** shows the saved five-router FRR configuration. Use it to review an outgoing OSPF cost, simulate a two-direction link failure, or propose a directional bandwidth cap with declared traffic. A revision fingerprint prevents comparing a proposal against a changed saved baseline. Unknown physical capacities remain unknown.
