@@ -18,6 +18,12 @@ ADDRESSES = {r: f"10.255.0.{r[1:]}" for r in NODES}
 SOURCE, DESTINATION = "r1", "r5"
 BASE_COST, HIGH_COST = 10, 50
 PAIRS = [(src, dst) for src in NODES for dst in NODES if src != dst]
+FAILURE = (("r1", "eth1"), ("r2", "eth1"))
+SHAPER = "42:"
+MODES = ("ospf_cost_change", "link_failure", "bandwidth_change", "traffic_change", "bandwidth_and_traffic")
+TRAFFIC_MODES = MODES[2:]
+LOW_RATE, HIGH_RATE = 1_000_000, 8_000_000
+CAP_KBIT = 2000
 
 
 def parse_ping(output, count):
@@ -59,9 +65,11 @@ class CostTrial:
     def interfaces(self):
         return {router: json.loads(self.frr(router, "show ip ospf interface json"))["interfaces"] for router in NODES}
 
-    def expected(self, interfaces, cost):
+    def expected(self, interfaces, cost, *, failed=False):
         configured, peer_ip = [], {}
         for a, b in self.links:
+            if failed and {a, b} == set(FAILURE):
+                continue
             for (src, port), (dst, peer) in ((a, b), (b, a)):
                 current = interfaces[src][port]
                 if not current["ifUp"] or not current["ospfEnabled"] or current["area"] != "0.0.0.0":
@@ -78,6 +86,51 @@ class CostTrial:
                                "edges": r["edges"]}
                 for (src, dst), r in flows.items()}
 
+    def interface_flags(self, node, interface):
+        return json.loads(self.lab.exec(self.ids[node], ["ip", "-j", "link", "show", "dev", interface]))[0]["flags"]
+
+    def set_link(self, up):
+        for node, interface in FAILURE:
+            self.lab.exec(self.ids[node], ["ip", "link", "set", "dev", interface, "up" if up else "down"])
+
+    def qdisc(self):
+        rows = json.loads(self.lab.exec(self.ids[SOURCE], ["tc", "-j", "-s", "qdisc", "show", "dev", "eth1"]))
+        if len(rows) != 1 or not rows[0].get("root"):
+            raise RuntimeError("Unsupported qdisc hierarchy on R1 eth1.")
+        return rows[0]
+
+    def port_counters(self):
+        command = ["ip", "-j", "-s", "link", "show", "dev", "eth1"]
+        return json.loads(self.lab.exec(self.ids[SOURCE], command))[0]["stats64"]["tx"]
+
+    def set_bandwidth(self):
+        root = self.qdisc()
+        if (root["kind"], root["handle"]) != ("noqueue", "0:"):
+            raise RuntimeError("R1 eth1 does not have its verified noqueue baseline.")
+        self.lab.exec(self.ids[SOURCE], ["tc", "qdisc", "add", "dev", "eth1", "root", "handle", SHAPER,
+                                       "tbf", "rate", f"{CAP_KBIT}kbit", "burst", "16kb", "latency", "100ms"])
+
+    def restore(self, action):
+        if action == "link_failure":
+            self.set_link(True)
+        if action in ("bandwidth_change", "bandwidth_and_traffic"):
+            current = self.qdisc()
+            if (current["kind"], current["handle"]) == ("tbf", SHAPER):
+                self.lab.exec(self.ids[SOURCE], ["tc", "qdisc", "del", "dev", "eth1", "root", "handle", SHAPER])
+            restored = self.qdisc()
+            if (restored["kind"], restored["handle"]) != ("noqueue", "0:"):
+                raise RuntimeError("R1 eth1 did not return to its noqueue baseline.")
+        if action in ("ospf_cost_change", "sham"):
+            self.configure(BASE_COST)
+
+    def apply(self, action):
+        if action == "link_failure":
+            self.set_link(False)
+        elif action in ("bandwidth_change", "bandwidth_and_traffic"):
+            self.set_bandwidth()
+        elif action in ("ospf_cost_change", "sham"):
+            self.configure(HIGH_COST if action == "ospf_cost_change" else BASE_COST)
+
     def snapshot(self):
         current = {}
         neighbors = []
@@ -93,17 +146,22 @@ class CostTrial:
             state = json.loads(self.frr(router, "show ip ospf neighbor json")).get("neighbors", {})
             neighbors.extend([router, peer, row["ifaceName"].split(":")[0]]
                              for peer, rows in state.items() for row in rows if row["converged"] == "Full")
-        port = json.loads(self.frr(SOURCE, "show ip ospf interface eth1 json"))["interfaces"]["eth1"]
-        return {"cost": port["cost"], "routes": current, "full_neighbors": sorted(neighbors)}
+        port = json.loads(self.frr(SOURCE, "show ip ospf interface eth1 json")).get("interfaces", {}).get("eth1")
+        up = {node: "UP" in self.interface_flags(node, interface) for node, interface in FAILURE}
+        return {"cost": port.get("cost") if port else None, "routes": current, "full_neighbors": sorted(neighbors),
+                "link_admin_up": up}
 
-    def converge(self, expected, cost, timeout=65):
-        neighbors = sorted([a[0], ADDRESSES[b[0]], a[1]] for pair in self.links for a, b in (pair, pair[::-1]))
+    def converge(self, expected, cost, timeout=80, *, failed=False):
+        neighbors = sorted([a[0], ADDRESSES[b[0]], a[1]] for pair in self.links
+                           if not failed or set(pair) != set(FAILURE) for a, b in (pair, pair[::-1]))
         routes = {key: {field: row[field] for field in ("metric", "next_hops")} for key, row in expected.items()}
         start = monotonic()
         matched = 0
         while monotonic() - start < timeout:
             current = self.snapshot()
-            if current == {"cost": cost, "routes": routes, "full_neighbors": neighbors}:
+            cost_matches = failed or current["cost"] == cost
+            if (cost_matches and current["routes"] == routes and current["full_neighbors"] == neighbors
+                    and current["link_admin_up"] == {node: not failed for node, _ in FAILURE}):
                 matched += 1
                 if matched == 2:
                     return current | {"poll_elapsed_seconds": monotonic() - start}
@@ -132,7 +190,7 @@ class CostTrial:
         return interfaces, expected, {"verified_running_configs": sorted(configs), "snapshot": baseline,
                                        "loopback_reachability": reachability}
 
-    def run(self, path: Path, repetitions, packets):
+    def run(self, path: Path, repetitions, packets, modes=("ospf_cost_change",)):
         interfaces, baseline, readiness = self.verify_rebuilt()
         manifest = {"provenance": "local FRR lab · observed ICMP RTT and installed routes",
                     "target": "R1 eth1", "source": SOURCE, "destination": DESTINATION,
@@ -140,20 +198,25 @@ class CostTrial:
                     "probe": {"protocol": "ICMP echo", "count": packets, "interval_seconds": .2, "payload_bytes": 56},
                     "trials": [], "restoration_pending": False}
         for repeat in range(repetitions):
-            order = ("sham", "ospf_cost_change") if repeat % 2 == 0 else ("ospf_cost_change", "sham")
+            order = ("sham", *modes) if repeat % 2 == 0 else (*reversed(modes), "sham")
             for action in order:
-                cost = BASE_COST if action == "sham" else HIGH_COST
-                expected = self.expected(interfaces, cost)
+                cost = HIGH_COST if action == "ospf_cost_change" else BASE_COST
+                failed = action == "link_failure"
+                if action in TRAFFIC_MODES:
+                    qdisc = self.qdisc()
+                    if (qdisc["kind"], qdisc["handle"]) != ("noqueue", "0:"):
+                        raise RuntimeError("Traffic experiments require the original unshaped R1 eth1.")
+                expected = self.expected(interfaces, cost, failed=failed)
                 trial = {"action": action, "repetition": repeat + 1, "phases": [], "restoration_verified": False}
                 manifest["trials"].append(trial)
                 self.collect(trial, "baseline", baseline, BASE_COST, packets)
                 manifest["restoration_pending"] = True
                 save_report(path, manifest)
                 try:
-                    self.configure(cost)
-                    self.collect(trial, "changed", expected, cost, packets)
+                    self.apply(action)
+                    self.collect(trial, "changed", expected, cost, packets, failed=failed)
                 finally:
-                    self.configure(BASE_COST)
+                    self.restore(action)
                     self.collect(trial, "restored", baseline, BASE_COST, packets)
                     reachability = {f"{src}:{dst}": self.probe(src, dst, 1)["received"] == 1 for src, dst in PAIRS}
                     trial["restored_reachability"] = reachability
@@ -166,7 +229,29 @@ class CostTrial:
         save_report(path, manifest)
         return manifest
 
-    def collect(self, trial, phase, expected, cost, count):
-        snapshot = self.converge(expected, cost)
-        trial["phases"].append({"phase": phase, "cost": cost, "calculated": expected, "installed": snapshot,
-                                "measured": self.probe(SOURCE, DESTINATION, count)})
+    def collect(self, trial, phase, expected, cost, count, *, failed=False):
+        snapshot = self.converge(expected, cost, failed=failed)
+        row = {"phase": phase, "cost": None if failed else cost, "calculated": expected,
+               "installed": snapshot, "measured": self.probe(SOURCE, DESTINATION, count)}
+        if trial["action"] in TRAFFIC_MODES:
+            shaped = phase == "changed" and trial["action"] in ("bandwidth_change", "bandwidth_and_traffic")
+            rate = HIGH_RATE if phase == "changed" or trial["action"] == "bandwidth_change" else LOW_RATE
+            before = self.qdisc()
+            expected_kind = ("tbf", SHAPER) if shaped else ("noqueue", "0:")
+            if (before["kind"], before["handle"]) != expected_kind:
+                raise RuntimeError("Observed root qdisc differs from the expected intervention state.")
+            if shaped and before["options"].get("rate") != CAP_KBIT * 1000 // 8:
+                raise RuntimeError(f"Unexpected verified TBF rate in {before['options']!r}.")
+            port_before = self.port_counters()
+            traffic = self.lab.udp_probe(self.ids["r1"], self.ids["r2"], rate)
+            port_after = self.port_counters()
+            after = self.qdisc()
+            if any(before[key] != after[key] for key in ("kind", "handle", "options")):
+                raise RuntimeError("Qdisc changed during the receiver measurement.")
+            qdisc_deltas = {key: after[key] - before[key] for key in ("drops", "overlimits", "packets")}
+            tx_deltas = {key: port_after[key] - port_before[key] for key in ("bytes", "packets", "dropped")}
+            if min(*qdisc_deltas.values(), *tx_deltas.values()) < 0:
+                raise RuntimeError("Observed counter reset during traffic measurement.")
+            row["traffic"] = traffic | {"qdisc": before["kind"], "configured_cap_bps": CAP_KBIT * 1000 if shaped else None,
+                                        "qdisc_delta": qdisc_deltas, "interface_tx_delta": tx_deltas}
+        trial["phases"].append(row)

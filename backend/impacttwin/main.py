@@ -14,6 +14,7 @@ from .services.campaigns import create_campaign,serialize_campaign,serialize_exp
 from .services.dataset import all_records,quality,export_csv
 from .services.lab import LabAdapter
 from .services.ml import status as model_status,train_baseline
+from .services.prediction_support import lab_prediction_support
 from .services.topology import load_topology,graph_from_config,validate_topology
 @asynccontextmanager
 async def lifespan(app):
@@ -34,6 +35,29 @@ def lab_cost_trials():
     if not path.is_file():
         return None
     return FileResponse(path, media_type="application/json")
+@app.get("/api/lab/trials")
+def lab_trials():
+    import json
+
+    journal = Path(settings.data_dir) / "processed" / "lab"
+    reports = []
+    for path in sorted(journal.glob("*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(503, "Local experiment journal could not be read.") from exc
+        if isinstance(record, dict) and {"readiness", "trials", "probe", "restoration_pending"} <= record.keys():
+            reports.append((path.stem, record))
+    if not reports:
+        return None
+    reports.sort(key=lambda item: item[1]["started_at"])
+    _, first = reports[0]
+    nodes = len(load_topology()["topology"]["nodes"])
+    return {"source": first["source"], "destination": first["destination"], "target": first["target"],
+            "prediction": lab_prediction_support(nodes),
+            "restoration_pending": any(r["restoration_pending"] for _, r in reports),
+            "trials": [trial | {"run_id": name, "started_at": r["started_at"]}
+                       for name, r in reports for trial in r["trials"]]}
 @app.get("/api/topology")
 def topology():
     cfg=load_topology();g=graph_from_config(cfg)

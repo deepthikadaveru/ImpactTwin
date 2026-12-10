@@ -21,17 +21,21 @@
 .change-canvas svg .in-route{stroke:var(--teal);stroke-width:4}
 .change-canvas svg .affected{stroke:var(--rust);stroke-width:4;stroke-dasharray:8 5}
 .change-canvas svg .affected.in-route{stroke:var(--teal)}
+.change-canvas svg .link-down{stroke:#a02632;stroke-width:5;stroke-dasharray:3 7}
+.change-canvas svg .queue-overlay{stroke:#eaad59;stroke-width:14;stroke-opacity:.75}
 .change-canvas svg rect{fill:white;stroke:#647b8c;stroke-width:1.5}
 .change-canvas svg .changed-router rect{stroke:var(--rust);stroke-width:2.5}
 .change-canvas svg text{fill:var(--ink);font-size:13px;font-weight:700}
 .change-legend{justify-content:flex-start;padding:11px 16px}
 .change-legend span{display:flex;align-items:center;gap:5px}.change-legend i{width:17px;border-top:2px solid #8496a4}.change-legend .route-line{border-color:var(--teal);border-width:3px}.change-legend .affected-line{border:0;border-top:3px dashed var(--rust)}
 .change-legend .current-line{border-top-color:var(--teal)}
+.change-legend .queue-line{border-top:5px solid #b36113}
 .change-inspector,.change-evidence{padding:16px}.change-workspace .change-emphasis{font-size:18px;color:var(--ink);font-weight:740;margin:12px 0}
 .change-inspector dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;font-size:12px;margin:0 0 16px}
 .change-inspector dt{color:var(--muted-view)}.change-inspector dd{max-width:14em;overflow-wrap:anywhere;margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .change-workspace .restore-status,.change-workspace .prediction-state{display:flex;gap:7px;align-items:flex-start}.restore-status svg,.prediction-state svg{flex:none}
 .change-workspace .restore-status{color:var(--teal)}.change-evidence{margin-top:14px}
+.simulator-evidence{margin-top:10px;color:var(--ink);font-size:13px}.simulator-evidence summary{cursor:pointer;font-weight:650}
 .phase-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0}
 .phase-values>div{display:grid;gap:5px;padding:10px;background:#f2f7f8;border-radius:6px;overflow-wrap:anywhere}
 .phase-values strong{font-size:clamp(13px,2vw,18px);font-variant-numeric:tabular-nums}.phase-values span,.phase-values small{font-size:12px;color:var(--muted-view)}

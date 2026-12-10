@@ -1,6 +1,7 @@
 """Local Docker transport for the isolated ImpactTwin lab."""
 
 import json
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -23,17 +24,20 @@ class LabAdapter:
         else:
             self.command = ["docker"]
 
-    def _run(self, *args, timeout=8, allowed=(0,)):
-        if not shutil.which(self.command[0]):
+    def _execute(self, command, timeout, allowed=(0,)):
+        if not shutil.which(command[0]):
             raise RuntimeError("The configured local Docker transport is unavailable.")
         try:
-            result = subprocess.run([*self.command, *args], capture_output=True, text=True,
+            result = subprocess.run(command, capture_output=True, text=True,
                                     encoding="utf-8", errors="replace", timeout=timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise RuntimeError("The local Docker command failed or timed out.") from exc
         if result.returncode not in allowed:
             raise RuntimeError((result.stderr or result.stdout or "Docker query failed").strip()[-500:])
         return result.stdout
+
+    def _run(self, *args, timeout=8, allowed=(0,)):
+        return self._execute([*self.command, *args], timeout, allowed)
 
     def containers(self):
         output = self._run("ps", "--no-trunc", "--filter", "label=containerlab=impacttwin",
@@ -61,3 +65,17 @@ class LabAdapter:
         if not re.fullmatch(r"[0-9a-f]{64}", container):
             raise ValueError("Expected the immutable ID of a verified lab router.")
         return self._run("exec", container, *command, timeout=timeout, allowed=allowed)
+
+    def udp_probe(self, sender, receiver, rate):
+        if self.command[0] != "wsl.exe" or rate not in (1_000_000, 8_000_000):
+            raise ValueError("The bounded UDP probe requires the local WSL lab and a supported rate.")
+        if any(not re.fullmatch(r"[0-9a-f]{64}", node) for node in (sender, receiver)):
+            raise ValueError("UDP probes require immutable lab router IDs.")
+        pids = [self._run("inspect", "--format", "{{.State.Pid}}", container).strip()
+                for container in (sender, receiver)]
+        if any(not pid.isdigit() or int(pid) < 1 for pid in pids):
+            raise RuntimeError("Missing active lab network namespace.")
+        script = Path(__file__).resolve().parents[3] / "lab" / "udp_probe.pl"
+        wsl = self.command[:6]
+        mounted = self._execute([*wsl, "wslpath", "-a", str(script)], 8).strip()
+        return json.loads(self._execute([*wsl, "/usr/bin/perl", mounted, "run", *pids, str(rate)], 15))

@@ -1,0 +1,74 @@
+{
+  "split": "official_validation",
+  "seed": 20261226,
+  "archive_partitions": {
+    "calibration": [
+      "ch21-val-setting-1/65/results_65_400-2000_20_29.tar.gz",
+      "ch21-val-setting-1/55/results_55_400-2000_0_9.tar.gz",
+      "ch21-val-setting-1/160/results_160_400-2000_10_19.tar.gz",
+      "ch21-val-setting-1/100/results_100_400-2000_20_29.tar.gz",
+      "ch21-val-setting-1/200/results_200_400-2000_20_29.tar.gz",
+      "ch21-val-setting-1/220/results_220_400-2000_0_9.tar.gz",
+      "ch21-val-setting-2/55/results_55_400-2000_0_9.tar.gz",
+      "ch21-val-setting-2/50/results_50_400-2000_10_19.tar.gz",
+      "ch21-val-setting-2/100/results_100_400-2000_0_9.tar.gz",
+      "ch21-val-setting-2/170/results_170_400-2000_20_29.tar.gz",
+      "ch21-val-setting-2/220/results_220_400-2000_30_39.tar.gz",
+      "ch21-val-setting-2/240/results_240_400-2000_20_29.tar.gz",
+      "ch21-val-setting-3/80/results_80_400-2000_10_19.tar.gz",
+      "ch21-val-setting-3/50/results_50_400-2000_10_19.tar.gz",
+      "ch21-val-setting-3/190/results_190_400-2000_30_39.tar.gz",
+      "ch21-val-setting-3/100/results_100_400-2000_0_9.tar.gz",
+      "ch21-val-setting-3/260/results_260_400-2000_20_29.tar.gz",
+      "ch21-val-setting-3/280/results_280_400-2000_30_39.tar.gz"
+    ],
+    "evaluation": [
+      "ch21-val-setting-1/50/results_50_400-2000_0_9.tar.gz",
+      "ch21-val-setting-1/50/results_50_400-2000_20_29.tar.gz",
+      "ch21-val-setting-1/170/results_170_400-2000_10_19.tar.gz",
+      "ch21-val-setting-1/160/results_160_400-2000_20_29.tar.gz",
+      "ch21-val-setting-1/260/results_260_400-2000_10_19.tar.gz",
+      "ch21-val-setting-1/300/results_300_400-2000_0_9.tar.gz",
+      "ch21-val-setting-2/55/results_55_400-2000_30_39.tar.gz",
+      "ch21-val-setting-2/95/results_95_400-2000_20_29.tar.gz",
+      "ch21-val-setting-2/100/results_100_400-2000_20_29.tar.gz",
+      "ch21-val-setting-2/130/results_130_400-2000_20_29.tar.gz",
+      "ch21-val-setting-2/280/results_280_400-2000_10_19.tar.gz",
+      "ch21-val-setting-2/220/results_220_400-2000_20_29.tar.gz",
+      "ch21-val-setting-3/85/results_85_400-2000_10_19.tar.gz",
+      "ch21-val-setting-3/55/results_55_400-2000_0_9.tar.gz",
+      "ch21-val-setting-3/160/results_160_400-2000_20_29.tar.gz",
+      "ch21-val-setting-3/140/results_140_400-2000_30_39.tar.gz",
+      "ch21-val-setting-3/300/results_300_400-2000_0_9.tar.gz",
+      "ch21-val-setting-3/200/results_200_400-2000_0_9.tar.gz"
+    ]
+  },
+  "lab_transfer_validated": false,
+  "targets": {
+    "delay": {
+      "checkpoint": "GraphSAGE:delay",
+      "checkpoint_sha256": "b8460b8b5de147309ed9a7db4718ed6a841e3a3ce6146a7139083d896fb83259",
+      "nominal_archive_coverage": 0.9,
+      "radius_raw_simulator_units": 0.6343752145767212,
+      "archive_coverage": 1.0,
+      "path_coverage": 1.0,
+      "mae": 0.06134793613347466,
+      "bias": 0.022080950296690896,
+      "p95": 0.21419754624366755,
+      "evaluated_paths": 432
+    },
+    "delay_variance": {
+      "checkpoint": "ChebNet:delay_variance",
+      "checkpoint_sha256": "492252780ef34bd4c292843c9c10f3cdf3ad24cccc42f49b58a4bc34a5438bd0",
+      "nominal_archive_coverage": 0.9,
+      "radius_raw_simulator_units": 0.25222688913345337,
+      "archive_coverage": 0.8888888888888888,
+      "path_coverage": 0.9861111111111112,
+      "mae": 0.021071604964820127,
+      "bias": -0.01495629009061169,
+      "p95": 0.13148392662405964,
+      "evaluated_paths": 432
+    }
+  },
+  "wall_seconds": 41.51043640030548
+}

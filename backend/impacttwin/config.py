@@ -4,6 +4,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     data_dir: str = "./data"
     lab_wsl_distro: str = ""
+    gnnet_development_evidence: str = "docs/experiments/gnnet-campaign/disjoint-calibration.json"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     @property
     def origins(self): return [v.strip() for v in self.cors_origins.split(",") if v.strip()]

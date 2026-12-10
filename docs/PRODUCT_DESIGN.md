@@ -32,3 +32,5 @@ Set-Location frontend
 npm install --no-save --no-audit --no-fund --package-lock=false @playwright/test
 npx --no-install playwright test tests/change-workspace.spec.ts --workers=1 --output=../data/processed/lab/playwright-final --reporter=line
 ```
+
+The unified journal extends the same controls to redundant-link failure, directed bandwidth shaping, traffic and combined bandwidth/traffic trials. The map marks an administrative failure and local observed qdisc drops separately. The receiver panel pairs sender offer and verified shaping limit with observed payload rate, data loss and local queue counters. GNNet simulator validation is expandable and separated from the explicitly abstained live prediction. [Intervention methods](experiments/lab/intervention-matrix.md)
