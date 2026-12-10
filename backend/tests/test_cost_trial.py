@@ -48,6 +48,40 @@ def test_failure_after_application_restores_and_keeps_incomplete_evidence(tmp_pa
     assert evidence["trials"][-1]["restoration_verified"]
     assert "completed_at" not in evidence
 
+    collected = []
+
+    def collect_resumed(record, phase, *args, **kwargs):
+        collected.append(record["action"])
+        record["phases"].append({"phase": phase})
+
+    monkeypatch.setattr(trial, "collect", collect_resumed)
+    with pytest.raises(ValueError, match="original protocol"):
+        trial.run(path, 2, 5, resume=True)
+    resumed = trial.run(path, 1, 5, resume=True)
+    assert collected == ["ospf_cost_change"] * 3
+    assert [row["action"] for row in resumed["trials"]] == ["sham", "ospf_cost_change"]
+    assert len(resumed["interrupted_trials"]) == 1
+
+
+def test_udp_sham_keeps_fixed_high_offer_and_leaves_qdisc_untouched(monkeypatch):
+    from types import SimpleNamespace
+
+    trial = CostTrial.__new__(CostTrial)
+    calls = []
+    trial.ids = {"r1": "first", "r2": "second"}
+    trial.lab = SimpleNamespace(udp_probe=lambda *args: calls.append(args) or {})
+    monkeypatch.setattr(trial, "converge", lambda *args, **kwargs: {})
+    monkeypatch.setattr(trial, "probe", lambda *args: {})
+    monkeypatch.setattr(trial, "qdisc", lambda: {
+        "kind": "noqueue", "handle": "0:", "options": {}, "drops": 0, "overlimits": 0, "packets": 0,
+    })
+    monkeypatch.setattr(trial, "port_counters", lambda: {"bytes": 0, "packets": 0, "dropped": 0})
+    record = {"action": "traffic_sham", "phases": []}
+    for phase in ("baseline", "changed", "restored"):
+        trial.collect(record, phase, {}, 10, 5)
+    assert calls == [("first", "second", 8_000_000)] * 3
+    assert all(row["traffic"]["configured_cap_bps"] is None for row in record["phases"])
+
 
 def test_link_failure_removes_both_arcs_from_calculation():
     from impacttwin.services.cost_trial import BASE_COST, FAILURE, NODES

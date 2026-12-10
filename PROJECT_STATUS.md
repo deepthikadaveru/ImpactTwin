@@ -1,3 +1,9 @@
+# Matched UDP calibration collection (2026-12-10)
+
+- Base `e3073c8`. GraphSAGE remains at stage/epoch/cursor 4/3/35, with 1,248,900 distinct paths. ChebNet remains at 2/2/197, with 921,300 distinct paths. Both covered 21,900 scenarios. Earlier delay and variance candidates scored .06135/.02107 MAE on disjoint development evaluation versus .06495/.02394 for the wider completed candidates. Falling online loss, oscillating validation and the replay LR/cohort sensitivity support holding the earlier selections. Architecture limits remain unresolved.
+- Started one detached campaign of three matched UDP sham/cap repetitions. Parent PID 5916, worker PID 58656, resource sampler PID 40612. No concurrent training was detected. Exact commands, journal, checkpoint paths, acceptance and recovery are in the [calibration runbook](docs/experiments/lab/matched-udp-calibration.md).
+- `.\.venv\Scripts\python.exe -m pytest -q backend/tests/test_cost_trial.py backend/tests/test_planner.py` passed 12 tests. The runbook distinguishes collection acceptance from application-level model calibration. The official final test remains isolated.
+
 # Generated lab validation (2026-12-10)
 
 - Synchronized base `818cc72`. Network Studio can preflight and export an immutable saved revision as an FRR bundle. It includes startup configurations, a separate management network and a file-checksum manifest. The API performs no runtime mutation.

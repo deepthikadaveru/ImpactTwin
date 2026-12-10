@@ -21,7 +21,8 @@ PAIRS = [(src, dst) for src in NODES for dst in NODES if src != dst]
 FAILURE = (("r1", "eth1"), ("r2", "eth1"))
 SHAPER = "42:"
 MODES = ("ospf_cost_change", "link_failure", "bandwidth_change", "traffic_change", "bandwidth_and_traffic")
-TRAFFIC_MODES = MODES[2:]
+TRAFFIC_SHAM = "traffic_sham"
+TRAFFIC_MODES = (*MODES[2:], TRAFFIC_SHAM)
 LOW_RATE, HIGH_RATE = 1_000_000, 8_000_000
 CAP_KBIT = 2000
 
@@ -195,16 +196,31 @@ class CostTrial:
         return interfaces, expected, {"verified_running_configs": sorted(configs), "snapshot": baseline,
                                        "loopback_reachability": reachability}
 
-    def run(self, path: Path, repetitions, packets, modes=("ospf_cost_change",)):
+    def run(self, path: Path, repetitions, packets, modes=("ospf_cost_change",), *, resume=False):
         interfaces, baseline, readiness = self.verify_rebuilt()
-        manifest = {"provenance": "local FRR lab · observed ICMP RTT and installed routes",
+        protocol = {"repetitions": repetitions, "packets": packets, "modes": list(modes)}
+        manifest = {"provenance": "local FRR lab · installed routes and observed ICMP/UDP",
                     "target": "R1 eth1", "source": SOURCE, "destination": DESTINATION,
                     "started_at": datetime.now(timezone.utc).isoformat(), "readiness": readiness,
                     "probe": {"protocol": "ICMP echo", "count": packets, "interval_seconds": .2, "payload_bytes": 56},
-                    "trials": [], "restoration_pending": False}
+                    "trials": [], "restoration_pending": False, "protocol": protocol}
+        if resume:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            if manifest.get("protocol") != protocol or manifest["restoration_pending"]:
+                raise ValueError("Resume requires the original protocol and verified restoration.")
+            if manifest.get("completed_at"):
+                return manifest
+            incomplete = [row for row in manifest["trials"] if len(row["phases"]) != 3]
+            manifest.setdefault("interrupted_trials", []).extend(incomplete)
+            manifest["trials"] = [row for row in manifest["trials"] if row not in incomplete]
+        completed = {(row["repetition"], row["action"]) for row in manifest["trials"]}
+        sham = TRAFFIC_SHAM if TRAFFIC_SHAM in modes else "sham"
+        interventions = tuple(mode for mode in modes if mode != TRAFFIC_SHAM)
         for repeat in range(repetitions):
-            order = ("sham", *modes) if repeat % 2 == 0 else (*reversed(modes), "sham")
+            order = (sham, *interventions) if repeat % 2 == 0 else (*reversed(interventions), sham)
             for action in order:
+                if (repeat + 1, action) in completed:
+                    continue
                 cost = HIGH_COST if action == "ospf_cost_change" else BASE_COST
                 failed = action == "link_failure"
                 if action in TRAFFIC_MODES:
@@ -240,7 +256,7 @@ class CostTrial:
                "installed": snapshot, "measured": self.probe(SOURCE, DESTINATION, count)}
         if trial["action"] in TRAFFIC_MODES:
             shaped = phase == "changed" and trial["action"] in ("bandwidth_change", "bandwidth_and_traffic")
-            rate = HIGH_RATE if phase == "changed" or trial["action"] == "bandwidth_change" else LOW_RATE
+            rate = HIGH_RATE if phase == "changed" or trial["action"] in ("bandwidth_change", TRAFFIC_SHAM) else LOW_RATE
             before = self.qdisc()
             expected_kind = ("tbf", SHAPER) if shaped else ("noqueue", "0:")
             if (before["kind"], before["handle"]) != expected_kind:

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from impacttwin.config import settings
-from impacttwin.services.cost_trial import BASE_COST, MODES, CostTrial, save_report
+from impacttwin.services.cost_trial import BASE_COST, MODES, TRAFFIC_SHAM, CostTrial, save_report
 from impacttwin.services.lab import LabAdapter
 
 
@@ -30,8 +30,11 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, default=2)
     parser.add_argument("--packets", type=int, default=20)
-    parser.add_argument("--recover", action="store_true")
-    parser.add_argument("--mode", choices=MODES, action="append", help="Intervention to run alongside a sham, repeatable")
+    continuation = parser.add_mutually_exclusive_group()
+    continuation.add_argument("--recover", action="store_true")
+    continuation.add_argument("--resume", action="store_true")
+    parser.add_argument("--mode", choices=(*MODES, TRAFFIC_SHAM), action="append",
+                        help="Intervention or matched UDP sham, repeatable")
     args = parser.parse_args()
     if not 1 <= args.repetitions <= 5 or not 5 <= args.packets <= 30:
         parser.error("Use 1–5 repetitions and 5–30 probes per phase.")
@@ -44,7 +47,12 @@ def main():
             if path.resolve() != args.out.resolve() and json.loads(path.read_text(encoding="utf-8")).get("restoration_pending"):
                 parser.error(f"Recover the pending intervention recorded in {path.name} first.")
         trial = CostTrial(LabAdapter(args.distro))
-        if args.out.exists():
+        modes = tuple(dict.fromkeys(args.mode or ("ospf_cost_change",)))
+        if args.resume:
+            if not args.out.is_file():
+                parser.error("Missing journal for resume.")
+            report = trial.run(args.out, args.repetitions, args.packets, modes, resume=True)
+        elif args.out.exists():
             report = json.loads(args.out.read_text(encoding="utf-8"))
             if not args.recover or not report["restoration_pending"]:
                 parser.error("Evidence already exists. Recover only a marked pending intervention.")
