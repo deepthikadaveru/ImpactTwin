@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import Base,engine,get_db
 from .models import Campaign,Experiment
-from .schemas import CampaignCreate
+from .schemas import CampaignCreate, NetworkComparison
+from .services.exact_network import compare_networks
 from .services.campaigns import create_campaign,serialize_campaign,serialize_experiment,block_campaign
 from .services.dataset import all_records,quality,export_csv
 from .services.lab import LabAdapter
@@ -31,6 +32,14 @@ def lab_status():return LabAdapter().status()
 def topology():
     cfg=load_topology();g=graph_from_config(cfg)
     return {"name":cfg.get("name","ImpactTwin lab"),"nodes":[{"id":n,**a} for n,a in g.nodes(data=True)],"links":[{"source":a,"target":b,**d} for a,b,d in g.edges(data=True)],"validation_errors":validate_topology(cfg),"source":"lab/topology.clab.yml"}
+@app.post("/api/network/compare")
+def network_compare(payload: NetworkComparison):
+    try:
+        return compare_networks(payload.baseline, payload.proposed)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.get("/api/campaigns")
 def campaigns(db:Session=Depends(get_db)):return [serialize_campaign(c) for c in db.query(Campaign).order_by(Campaign.created_at.desc()).limit(100).all()]
 @app.post("/api/campaigns",status_code=201)

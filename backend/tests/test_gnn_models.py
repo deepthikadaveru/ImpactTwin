@@ -32,6 +32,20 @@ def test_chebnet_shared_operator_matches_independent_layers():
     torch.testing.assert_close(model(x, edges), expected, rtol=0, atol=0)
 
 
+def test_graphsage_shared_topology_batch_matches_outputs_and_gradients():
+    model = build_model("GraphSAGE", in_dim=3, hidden=8, dropout=0)
+    x = torch.randn(4, 5, 3)
+    edges = torch.tensor([[0, 1, 2, 3], [1, 3, 0, 2]])
+    batched = model(x, edges)
+    individual = torch.stack([model(path, edges) for path in x])
+    torch.testing.assert_close(batched, individual)
+    params = tuple(model.parameters())
+    batched_grads = torch.autograd.grad(batched.square().mean(), params)
+    individual_grads = torch.autograd.grad(individual.square().mean(), params)
+    for left, right in zip(batched_grads, individual_grads, strict=True):
+        torch.testing.assert_close(left, right)
+
+
 def test_development_scores_use_separate_rows_and_partial_update_window(tmp_path, monkeypatch):
     from impacttwin.gnn import training
 

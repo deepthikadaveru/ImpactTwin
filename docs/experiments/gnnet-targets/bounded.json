@@ -1,0 +1,202 @@
+{
+  "scope": "official_train",
+  "full_requested": false,
+  "complete": true,
+  "planned_archives": 6,
+  "counts": {
+    "active_paths": 216250,
+    "scenarios": 150,
+    "port_rows": 27780,
+    "archives": 6
+  },
+  "targets": {
+    "avg_bw_raw": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.035382,
+      "max": 2.02062,
+      "zero": 0
+    },
+    "packets_generated": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.036217,
+      "max": 2.02465,
+      "zero": 0
+    },
+    "packets_dropped": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.0,
+      "max": 0.823074,
+      "zero": 198257
+    },
+    "delay": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.009673,
+      "max": 4.32279,
+      "zero": 0
+    },
+    "log_delay": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 214657,
+      "nonfinite": 0,
+      "min": -4.9835,
+      "max": 1.45606,
+      "zero": 0
+    },
+    "delay_p10": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.003,
+      "max": 3.68651,
+      "zero": 0
+    },
+    "delay_p20": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.003,
+      "max": 3.9122,
+      "zero": 0
+    },
+    "delay_p50": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.003,
+      "max": 4.3368,
+      "zero": 0
+    },
+    "delay_p80": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.017,
+      "max": 4.84795,
+      "zero": 0
+    },
+    "delay_p90": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.017,
+      "max": 5.10792,
+      "zero": 0
+    },
+    "jitter": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 4.9e-05,
+      "max": 1.22809,
+      "zero": 0
+    },
+    "path_drop_fraction": {
+      "examined": 216250,
+      "valid": 216250,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.0,
+      "max": 0.5334781179330338,
+      "zero": 198257
+    },
+    "port_utilization": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.005169,
+      "max": 0.999996,
+      "zero": 0
+    },
+    "port_loss": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.0,
+      "max": 0.402166,
+      "zero": 26651
+    },
+    "port_mean_packet_size": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 973.259279,
+      "max": 1046.20462,
+      "zero": 0
+    },
+    "queue_utilization": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.005169,
+      "max": 0.999996,
+      "zero": 0
+    },
+    "queue_loss": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 0.0,
+      "max": 0.402166,
+      "zero": 26651
+    },
+    "queue_avg_occupancy": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 1.003122,
+      "max": 30.766215,
+      "zero": 0
+    },
+    "queue_max_occupancy": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 2.0,
+      "max": 32.0,
+      "zero": 0
+    },
+    "queue_mean_packet_size": {
+      "examined": 27780,
+      "valid": 27780,
+      "negative": 0,
+      "nonfinite": 0,
+      "min": 973.259279,
+      "max": 1046.20462,
+      "zero": 0
+    }
+  },
+  "edge_attributes": [
+    "bandwidth",
+    "port",
+    "weight"
+  ],
+  "archives_per_size": 1,
+  "workers": 4,
+  "wall_seconds": 6.625605900306255
+}

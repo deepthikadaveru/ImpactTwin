@@ -10,12 +10,12 @@ import torch.nn.functional as F
 
 
 def _aggregate_mean(x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
-    n = x.size(0)
+    n = x.size(-2)
     if edge_index.numel() == 0:
         return torch.zeros_like(x)
     src, dst = edge_index[0].long(), edge_index[1].long()
     out = torch.zeros_like(x)
-    out.index_add_(0, dst, x[src])
+    out.index_add_(-2, dst, x.index_select(-2, src))
     deg = torch.zeros((n, 1), device=x.device, dtype=x.dtype)
     deg.index_add_(0, dst, torch.ones((dst.numel(), 1), device=x.device, dtype=x.dtype))
     return out / deg.clamp_min(1)
@@ -50,7 +50,7 @@ class GraphSAGE(nn.Module):
         super().__init__(); self.l1=GraphSAGELayer(in_dim,hidden); self.l2=GraphSAGELayer(hidden,hidden); self.drop=dropout; self.head=nn.Sequential(nn.Linear(hidden*2,hidden),nn.ReLU(),nn.Dropout(dropout),nn.Linear(hidden,1))
     def forward(self,x,edge_index):
         h=F.dropout(self.l1(x,edge_index),self.drop,training=self.training); h=self.l2(h,edge_index)
-        return self.head(torch.cat([h.mean(0),h.max(0).values],dim=-1)).reshape(())
+        return self.head(torch.cat([h.mean(-2),h.max(-2).values],dim=-1)).squeeze(-1)
 
 class ChebLayer(nn.Module):
     """Chebyshev spectral convolution using scaled-Laplacian recurrence."""

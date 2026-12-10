@@ -34,16 +34,16 @@ def training_inventory(root):
     return root, archives
 
 
-def _archive_members(archive):
+def _archive_members(archive, members=MEMBERS):
     found = {}
     with tarfile.open(archive, "r|gz", bufsize=256 * 1024) as source:
         for member in source:
             name = Path(member.name).name
-            if member.isfile() and name in MEMBERS:
+            if member.isfile() and name in members:
                 if name in found:
                     raise ValueError(f"Duplicate {name} in {archive}")
                 found[name] = source.extractfile(member).read().decode("utf-8").splitlines()
-    if found.keys() != set(MEMBERS) or len({len(rows) for rows in found.values()}) != 1:
+    if found.keys() != set(members) or len({len(rows) for rows in found.values()}) != 1:
         raise ValueError(f"Missing or misaligned members in {archive}")
     return found
 

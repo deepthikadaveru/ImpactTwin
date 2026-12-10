@@ -1,0 +1,25 @@
+{
+  "paths_per_pass": 96,
+  "scenario_updates_per_pass": 6,
+  "loader_seconds": 2.2006485001184046,
+  "cpu_threads": 1,
+  "scope": "Concurrent read-only label audit; timed optimizer passes exclude archive load and validation; same loss and update count; fresh weights per pass",
+  "results": {
+    "serial": {
+      "seconds": [
+        0.15404989989474416,
+        0.16915109986439347,
+        0.14600419998168945
+      ],
+      "median_seconds": 0.15404989989474416
+    },
+    "vectorized": {
+      "seconds": [
+        0.026097199879586697,
+        0.02530979970470071,
+        0.013772299978882074
+      ],
+      "median_seconds": 0.02530979970470071
+    }
+  }
+}
