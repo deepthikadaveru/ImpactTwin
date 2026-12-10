@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 from shutil import disk_usage
-from time import perf_counter, process_time
+from time import perf_counter, process_time, sleep
 
 import numpy as np
 import torch
@@ -38,10 +38,22 @@ PATIENCE = 3
 MIN_DELTA = .005
 
 
+def publish_atomic(temporary, destination):
+    for delay in (.05, .15, .4):
+        try:
+            temporary.replace(destination)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            sleep(delay)
+    temporary.replace(destination)
+
+
 def replace_saved(path, payload):
     temporary = path.with_suffix(".pending")
     torch.save(payload, temporary)
-    temporary.replace(path)
+    publish_atomic(temporary, path)
 
 
 @contextmanager
@@ -404,7 +416,7 @@ def run(args, parser):
             report.update(load_reference=state["load_reference"], matched_archives=state["matched_archives"])
         temp = args.out / "summary.tmp"
         temp.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        temp.replace(args.out / "summary.json")
+        publish_atomic(temp, args.out / "summary.json")
 
     committed = 0
     while state["active"] and state["stage"] < len(stages):

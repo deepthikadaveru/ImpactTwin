@@ -80,6 +80,32 @@ def test_core_improvement_cannot_override_failed_stress_gate():
     assert not unsupported["delay"][STRESS[0]]
 
 
+def test_windows_checkpoint_replaces_only_after_transient_file_error(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import run_gnnet_quality_campaign as runner
+
+    original = Path.replace
+    calls = []
+
+    def replace(path, destination):
+        calls.append(destination)
+        if len(calls) == 1:
+            error = PermissionError("file in use")
+            error.winerror = 5
+            raise error
+        return original(path, destination)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(runner, "sleep", lambda _: None)
+    path = tmp_path / "checkpoint.pt"
+    path.write_text("previous")
+    pending = path.with_suffix(".pending")
+    pending.write_text("latest")
+    runner.publish_atomic(pending, path)
+    assert path.read_text() == "latest"
+    assert calls == [path, path]
+
+
 def test_interrupted_quality_campaign_preserves_progression(tmp_path, monkeypatch):
     scripts = Path(__file__).resolve().parents[2] / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
