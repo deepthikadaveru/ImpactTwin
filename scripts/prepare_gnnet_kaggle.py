@@ -5,9 +5,9 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 from shutil import copy2, copyfileobj
+import tarfile
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZipFile
 
 PLAN = Path("docs/experiments/gnnet-campaign/final-protocol.json.gz")
 STRESS = Path("docs/experiments/gnnet-constrained/development.json.gz")
@@ -80,24 +80,27 @@ def acquire(data, split, scratch):
         raise FileExistsError(destination)
     data.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="impacttwin-gnnet-", dir=scratch) as work:
-        packaging = Path(work) / "official.zip"
+        packaging = Path(work) / "official.tar.gz"
         with urlopen(url, timeout=60) as response, packaging.open("wb") as stream:
+            signature = response.read(2)
+            if signature != b"\x1f\x8b":
+                raise ValueError(f"The official {split} download did not return a gzip archive.")
+            stream.write(signature)
             copyfileobj(response, stream, length=4 * 2**20)
         if digest(packaging, "md5") != expected_hash:
             raise ValueError(f"Publisher MD5 mismatch for {split}")
         pending = data / (name + ".pending")
         pending.mkdir()
-        with ZipFile(packaging) as archive:
-            for entry in archive.infolist():
-                path = PurePosixPath(entry.filename)
-                if entry.is_dir() or not (path.name.endswith(".tar.gz") or path.suffix in {".gml", ".txt"}):
+        with tarfile.open(packaging, mode="r|gz") as archive:
+            for entry in archive:
+                path = PurePosixPath(entry.name)
+                if not entry.isfile() or not (path.name.endswith(".tar.gz") or path.suffix in {".gml", ".txt"}):
                     continue
-                if path.is_absolute() or ".." in path.parts or "\\" in entry.filename:
+                if path.is_absolute() or ".." in path.parts or "\\" in entry.name or path.parts[0] != name:
                     raise ValueError("Unsafe official packaging member")
-                parts = path.parts[path.parts.index(name) + 1:] if name in path.parts else path.parts
-                target = verified_path(pending, Path(*parts))
+                target = verified_path(pending, Path(*path.parts[1:]))
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(entry) as source, target.open("xb") as stream:
+                with archive.extractfile(entry) as source, target.open("xb") as stream:
                     copyfileobj(source, stream, length=2**20)
         pending.rename(destination)
     print(f"Verified publisher MD5 and staged compressed {split} archives")

@@ -1,5 +1,7 @@
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
+import tarfile
 
 import pytest
 import torch
@@ -50,3 +52,24 @@ def test_transfer_verification_rejects_changed_bytes_and_escaping_paths(tmp_path
         verify(tmp_path, [entry])
     with pytest.raises(ValueError, match="Unsafe"):
         verified_path(tmp_path, "../outside.pt")
+
+
+def test_official_outer_tar_preserves_inner_archives_and_rejects_html(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import prepare_gnnet_kaggle as transfer
+
+    split = transfer.DATASETS[0]
+    nested = b"stand-in for compressed simulation payload"
+    package = tmp_path / "official.tar.gz"
+    with tarfile.open(package, "w:gz") as archive:
+        member = tarfile.TarInfo(f"{split}/25/results_25_sample.tar.gz")
+        member.size = len(nested)
+        archive.addfile(member, BytesIO(nested))
+    monkeypatch.setitem(transfer.OFFICIAL, split, ("https://example.invalid/train", transfer.digest(package, "md5")))
+    monkeypatch.setattr(transfer, "urlopen", lambda *args, **kwargs: package.open("rb"))
+    transfer.acquire(tmp_path / "verified", "train", tmp_path)
+    assert (tmp_path / "verified" / split / "25" / "results_25_sample.tar.gz").read_bytes() == nested
+    monkeypatch.setattr(transfer, "urlopen", lambda *args, **kwargs: BytesIO(b"<html>"))
+    with pytest.raises(ValueError, match="did not return a gzip archive"):
+        transfer.acquire(tmp_path / "rejected", "train", tmp_path)
+    assert not (tmp_path / "rejected" / split).exists()
