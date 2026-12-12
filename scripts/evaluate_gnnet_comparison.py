@@ -12,6 +12,7 @@ import torch
 
 from impacttwin.gnn.campaign import TARGETS, make_batch
 from impacttwin.gnn.campaign_quality import build_candidate, decode, score, standardized
+from impacttwin.gnn.execution import move_tree, resolve_device, runtime_identity
 from impacttwin.gnn.gnnet_audit import iter_archive, training_inventory
 from impacttwin.gnn.scenario_schedule import rotating_path_ranks
 from resume_gnnet_quality_campaign import wait_for_windows_process
@@ -26,8 +27,10 @@ def reference(data):
 
 
 def predict(model, normalization, batches):
+    device = next(model.parameters()).device
+    normalization = move_tree(normalization, device) if device.type == "cuda" else normalization
     with torch.inference_mode():
-        return torch.cat([decode(model(standardized(x, normalization), edges), normalization)
+        return torch.cat([decode(model(standardized(x.to(device), normalization), edges.to(device)), normalization).cpu()
                           for x, edges, _, _ in batches])
 
 
@@ -107,6 +110,11 @@ def score_deltas(model, norm, paired):
     return report
 
 
+def select_checkpoint(summary, name, shared):
+    return min(((i, row["candidates"][name]["best"]) for i, row in enumerate(summary["history"][:shared])),
+               key=lambda pair: (not pair[1]["passed"], pair[1]["objective"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
@@ -115,6 +123,8 @@ def main():
     parser.add_argument("--stress-manifest", type=Path,
                         default=Path("docs/experiments/gnnet-constrained/development.json.gz"))
     parser.add_argument("--wait-supervisor", type=int, help="Wait for an already launched Windows supervisor")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--skip-demo", action="store_true")
     args = parser.parse_args()
     if args.wait_supervisor is not None:
         wait_for_windows_process(args.wait_supervisor)
@@ -124,6 +134,7 @@ def main():
             print("Evaluation deferred until the comparison finishes a quality or tier gate.")
             return
     torch.set_num_threads(1)
+    device = resolve_device(args.device)
     plan = read_comparison_plan(args.plan)
     with campaign_lock(args.run / "supervisor.lock"):
         report_path = args.run / "independent-development.json"
@@ -141,13 +152,12 @@ def main():
                           for role in ("calibration", "evaluation")]
         stress = reference(load_development(args.data, args.stress_manifest))
         paired = list(paired_traffic(args.data, plan["archives"]["evaluation"], plan["sampling_seed"]))
-        result = {"protocol_sha256": digest, "shared_completed_tiers": shared, "runs": {}}
+        result = {"protocol_sha256": digest, "shared_completed_tiers": shared, "runs": {},
+                  "execution": runtime_identity(device)}
         for run, summary in zip(runs, summaries, strict=True):
             models = {}
             for name in summary["config"]["candidates"]:
-                stage, best = min(((i, row["candidates"][name]["best"])
-                                   for i, row in enumerate(summary["history"][:shared])),
-                                  key=lambda pair: (not pair[1]["passed"], pair[1]["objective"]))
+                stage, best = select_checkpoint(summary, name, shared)
                 path = run / f"stage-{stage}-{name}.pt"
                 checkpoint = torch.load(path, map_location="cpu", weights_only=True)
                 if checkpoint["config"]["comparison_plan"] != digest or checkpoint["name"] != name:
@@ -155,7 +165,7 @@ def main():
                 norm = checkpoint["calibration"]
                 model = build_candidate(name, checkpoint["config"]["hidden"], norm)
                 model.load_state_dict(checkpoint["model"])
-                model.eval()
+                model.to(device).eval()
                 estimates = predict(model, norm, eval_data[0])
                 scores = score(estimates, eval_data[3], eval_data[4], eval_data[1], detailed=True)
                 stress_scores = score(predict(model, norm, stress[0]), stress[3], stress[4], stress[1], detailed=True)
@@ -169,10 +179,10 @@ def main():
         publish_atomic(temporary, report_path)
     print(report_path)
     demo = args.run / "complete-network-demo.json"
-    if not demo.exists():
+    if not args.skip_demo and not demo.exists():
         subprocess.run([sys.executable, str(Path(__file__).with_name("predict_gnnet_scenario.py")),
                         "--plan", str(args.plan), "--seed-run", str(runs[0]), "--stage", str(shared - 1),
-                        "--out", str(demo), "--suggest-capacity-change"], check=True)
+                        "--data", str(args.data), "--out", str(demo), "--suggest-capacity-change"], check=True)
 
 
 if __name__ == "__main__":

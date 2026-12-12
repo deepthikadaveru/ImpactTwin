@@ -30,8 +30,8 @@ def _epoch(stage, row):
                              for target, checks in row["checks"].items()}}
 
 
-def campaign_progress(data_dir):
-    root = Path(data_dir) / "processed" / "gnnet-final-comparison"
+def campaign_progress(data_dir, run_dir=None):
+    root = Path(run_dir) if run_dir else Path(data_dir) / "processed" / "gnnet-final-comparison"
     seeds = []
     for seed in (20261212, 20261214):
         path = root / f"seed-{seed}" / "summary.json"

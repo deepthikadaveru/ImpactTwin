@@ -5,6 +5,8 @@ class Settings(BaseSettings):
     data_dir: str = "./data"
     lab_wsl_distro: str = ""
     gnnet_development_evidence: str = "docs/experiments/gnnet-campaign/disjoint-calibration.json"
+    gnnet_research_model_dir: str = ""
+    gnnet_comparison_run_dir: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     @property
     def origins(self): return [v.strip() for v in self.cors_origins.split(",") if v.strip()]

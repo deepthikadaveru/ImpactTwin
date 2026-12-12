@@ -90,7 +90,7 @@ def planning_review(draft: Draft):
 
 @app.get("/api/research/gnnet-comparison")
 def gnnet_comparison_progress():
-    return campaign_progress(settings.data_dir)
+    return campaign_progress(settings.data_dir, settings.gnnet_comparison_run_dir)
 
 
 @app.get("/api/research/progress")

@@ -3,6 +3,7 @@ import ctypes
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 from threading import Lock
@@ -33,23 +34,38 @@ def safe_headroom():
 
 
 @lru_cache(maxsize=1)
-def registry(root):
+def registry(root, imported=None):
     import torch
     from ..gnn.campaign_quality import build_candidate
 
     torch.set_num_threads(1)
     protocol = sha256(RESERVATION.read_bytes()).hexdigest()
+    manifest = None
+    if imported:
+        manifest = json.loads((imported / "registry.json").read_text(encoding="utf-8"))
+        if (manifest.get("schema") != 1 or manifest.get("protocol_sha256") != protocol
+                or set(manifest.get("models", {})) != set(ARCHITECTURES)):
+            raise ValueError("The imported registry does not match the pinned research protocol.")
     models = []
     for name in ARCHITECTURES:
         path = root / RUN / f"stage-0-{name}.pt"
+        if manifest is not None:
+            entry = manifest["models"][name]
+            expected = f"stage-{entry['stage']}-{name}.pt"
+            if entry["file"] != expected or not (imported / expected).resolve().is_relative_to(imported):
+                raise ValueError("The imported checkpoint filename is invalid.")
+            path = imported / expected
         payload = path.read_bytes()
+        digest = sha256(payload).hexdigest()
+        if manifest is not None and digest != entry["sha256"]:
+            raise ValueError("The imported checkpoint checksum changed.")
         artifact = torch.load(BytesIO(payload), map_location="cpu", weights_only=True)
         if artifact["name"] != name or artifact["config"].get("comparison_plan") != protocol:
             raise ValueError("The local checkpoint does not match the pinned research protocol.")
         calibration = artifact["calibration"]
         model = build_candidate(name, artifact["config"]["hidden"], calibration)
         model.load_state_dict(artifact["model"])
-        models.append((name, model.eval(), calibration, sha256(payload).hexdigest()))
+        models.append((name, model.eval(), calibration, digest))
     return models
 
 
@@ -110,7 +126,8 @@ def _forecast(document, proposal, network):
         if max(shared[1][edge] / cap for edge, cap in shared[0].items()) > 2.267106:
             raise ValueError("At least one directed link exceeds the observed fitted load envelope.")
         states.append((state, shared))
-    models = registry(Path(settings.data_dir).resolve() / "processed")
+    imported = Path(settings.gnnet_research_model_dir).resolve() if settings.gnnet_research_model_dir else None
+    models = registry(Path(settings.data_dir).resolve() / "processed", imported)
     results = [{"architecture": name, "checkpoint_sha256": digest, "flows": []} for name, _, _, digest in models]
     with torch.inference_mode():
         for start in range(0, len(pairs), BATCH_SIZE):

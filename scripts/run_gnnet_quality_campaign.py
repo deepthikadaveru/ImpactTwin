@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 from shutil import disk_usage
+import sys
 from time import perf_counter, process_time, sleep
 
 import numpy as np
@@ -22,6 +23,7 @@ from impacttwin.gnn.campaign_quality import (
     LIMITS, SCALE_LIMITS, assess, assess_scale, build_candidate, decode, fit_calibration, forest_features, objective,
     score, standardized,
 )
+from impacttwin.gnn.execution import move_tree, peak_resources, resolve_device, restore_rng, runtime_identity, store_rng
 from impacttwin.gnn.gnnet_audit import iter_archive, training_inventory
 from impacttwin.gnn.load_loss import LoadLossPredictor
 from impacttwin.gnn.models import MODEL_REGISTRY
@@ -46,6 +48,22 @@ def read_comparison_plan(path):
 
 
 def host_available_bytes():
+    if sys.platform.startswith("linux"):
+        available = None
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                available = int(line.split()[1]) * 1024
+                break
+        candidates = [available] if available is not None else []
+        for root, ceiling, used in [
+            (Path("/sys/fs/cgroup"), "memory.max", "memory.current"),
+            (Path("/sys/fs/cgroup/memory"), "memory.limit_in_bytes", "memory.usage_in_bytes"),
+        ]:
+            if (root / ceiling).is_file() and (root / used).is_file():
+                limit = (root / ceiling).read_text().strip()
+                if limit.isdecimal():
+                    candidates.append(max(0, int(limit) - int((root / used).read_text())))
+        return min(candidates) if candidates else None
     if os.name != "nt":
         return None
     # MEMORYSTATUSEX starts with two DWORDs, followed by seven 64-bit values.
@@ -90,11 +108,19 @@ def campaign_lock(path):
         yield
 
 
-def visit_archive(archive, root, visit, quota, seed):
+def visit_archive(archive, root, visit, quota, seed, profile=None):
+    decoded_at = perf_counter()
     for meta, data in iter_archive(archive, root, training_inputs=True):
+        if profile is not None:
+            profile["archive_decode_seconds"] += perf_counter() - decoded_at
         if meta.get("eligible"):
+            prepared_at = perf_counter()
             ranks = rotating_path_ranks(meta["id"], meta["eligible"], quota, visit, seed)
-            yield meta, make_batch(meta, data, ranks)
+            batch = make_batch(meta, data, ranks)
+            if profile is not None:
+                profile["feature_seconds"] += perf_counter() - prepared_at
+            yield meta, batch
+        decoded_at = perf_counter()
 
 
 def load_development(data_root, manifest_file):
@@ -163,15 +189,23 @@ def cached_development(data_root, manifest, cache):
     return features, groups, scenarios
 
 
-def one_update(model, optimizer, batch, calibration, columns):
+def one_update(model, optimizer, batch, calibration, columns, timed=None):
     x, edges, y, valid = batch
     if not valid[:, list(columns)].any():
         return None
     optimizer.zero_grad(set_to_none=True)
+    if timed:
+        timed("begin")
     loss = objective(model(standardized(x, calibration), edges), y, valid, calibration, columns)
+    if timed:
+        timed("forward_seconds")
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model.parameters(), 2, error_if_nonfinite=True)
+    if timed:
+        timed("backward_seconds")
     optimizer.step()
+    if timed:
+        timed("optimizer_seconds")
     return float(loss.detach())
 
 
@@ -310,6 +344,9 @@ def main():
     parser.add_argument("--comparison-plan", type=Path)
     parser.add_argument("--stop-after-stage", type=int, help="Return at this one-based stage boundary")
     parser.add_argument("--stop-file", type=Path, help="Pause after the current archive when this file exists")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--resume-runtime", action="store_true", help="Allow a recorded runtime transition on a frozen comparison")
+    parser.add_argument("--live-progress", action="store_true", help="Publish a compact event after each committed archive")
     args = parser.parse_args()
     if (args.quotas != sorted(set(args.quotas)) or min(args.quotas) < 1 or args.epochs < 4
             or min(args.paths_per_scenario, args.hidden, args.threads, args.seconds, args.ram_mib, args.disk_mib) < 1
@@ -318,6 +355,8 @@ def main():
             or (args.comparison_plan and (args.matched or args.promote_matched))
             or bool(args.promote_matched) != bool(args.candidate)):
         parser.error("Require increasing positive quotas, at least four epochs and positive resource limits")
+    if args.resume_runtime and not args.comparison_plan:
+        parser.error("A cross-runtime resume requires the frozen comparison protocol")
     args.out.mkdir(parents=True, exist_ok=True)
     with campaign_lock(args.out / "progress.lock"):
         run(args, parser)
@@ -325,6 +364,9 @@ def main():
 
 def run(args, parser):
     torch.set_num_threads(args.threads)
+    device = resolve_device(getattr(args, "device", "cpu"))
+    allow_transition = getattr(args, "resume_runtime", False)
+    execution = runtime_identity(device)
     start, cpu = perf_counter(), process_time()
     root, inventory = training_inventory(args.data)
     groups = defaultdict(list)
@@ -389,6 +431,9 @@ def run(args, parser):
             fixed[archive] = batches
     if checkpoint.exists():
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        if allow_transition:
+            # The original version remains in the frozen configuration. Record the current one in execution history.
+            config["torch"] = state["config"]["torch"]
         if state["config"] != config:
             previous = state["config"]["quotas"]
             extension = len(previous) < len(args.quotas) and args.quotas[:len(previous)] == previous
@@ -424,11 +469,12 @@ def run(args, parser):
         if not state["active"]:
             replace_saved(checkpoint, state)
     calibration = state["calibration"]
+    device_calibration = move_tree(calibration, device) if device.type == "cuda" else calibration
     arms = {}
     for name in state["active"]:
         arch, _ = candidates[name]
         torch.manual_seed(args.initialization_seed)
-        model = build_candidate(arch, args.hidden, calibration)
+        model = build_candidate(arch, args.hidden, calibration).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=config["optimizer_lr"])
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=config["scheduler_factor"], patience=1)
         arms[name] = model, optimizer, scheduler
@@ -439,24 +485,27 @@ def run(args, parser):
         if "optimizer" in arm:
             optimizer.load_state_dict(arm["optimizer"])
             scheduler.load_state_dict(arm["scheduler"])
-    if "rng" in state:
-        torch.set_rng_state(state["rng"])
+    restore_rng(state, device, execution, allow_transition=allow_transition)
     state.setdefault("scale_checks", {})
     if state.setdefault("scale_limits", SCALE_LIMITS) != SCALE_LIMITS:
         parser.error("Resume scale quality limits changed")
 
     def persist():
-        state["rng"] = torch.get_rng_state()
+        store_rng(state, device)
         for name in state["active"]:
             model, optimizer, scheduler = arms[name]
-            state["arms"][name].update(model=model.state_dict(), optimizer=optimizer.state_dict(),
+            model_state, optimizer_state = model.state_dict(), optimizer.state_dict()
+            if device.type == "cuda":
+                model_state, optimizer_state = move_tree((model_state, optimizer_state), "cpu")
+            state["arms"][name].update(model=model_state, optimizer=optimizer_state,
                                        scheduler=scheduler.state_dict())
         replace_saved(checkpoint, state)
 
     def resources():
         return {"wall_seconds": perf_counter() - start, "cpu_seconds": process_time() - cpu,
                 "peak_ram_bytes": peak_working_set() if os.name == "nt" else None,
-                "bytes_written": sum(p.stat().st_size for p in args.out.iterdir() if p.is_file())}
+                "bytes_written": sum(p.stat().st_size for p in args.out.iterdir() if p.is_file()),
+                **peak_resources(device)}
 
     def publish(status):
         report = {key: state[key] for key in ("config", "diagnosis", "sanity", "baselines", "history",
@@ -465,7 +514,7 @@ def run(args, parser):
                       unique_scenarios=state["unique_scenarios"], routing_pairs=len(state["routing"]),
                       validation_paths=len(y), validation_scenarios=scenarios,
                       validation_preparation_seconds=preparation, deployment_ready=False,
-                      resources=resources(), active=state["active"],
+                      resources=resources(), active=state["active"], execution=state["execution"],
                       scale_checks=state["scale_checks"], scale_limits=state["scale_limits"],
                       partial_curves={n: state["arms"][n]["curve"] for n in state["active"]})
         if plan:
@@ -478,6 +527,9 @@ def run(args, parser):
         temp.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         publish_atomic(temp, args.out / "summary.json")
 
+    if plan and args.stop_after_stage is not None and state["stage"] >= args.stop_after_stage:
+        publish("stage_boundary")
+        return
     committed = 0
     while state["active"] and state["stage"] < len(stages):
         if not plan and state["history"] and args.quotas[state["stage"]] > 9 and str(state["stage"]) not in state["scale_checks"]:
@@ -520,11 +572,12 @@ def run(args, parser):
                 state["routing"][meta["structure"] + ":" + meta["routing"]] = True
                 state["target_exposures"] = [a + b for a, b in zip(state["target_exposures"], batch[3].sum(0).tolist(), strict=True)]
                 state["positive_exposures"] += int(((batch[2][:, 2] > 0) & batch[3][:, 2]).sum())
+                update_batch = move_tree(batch, device) if device.type == "cuda" else batch
                 for name in state["active"]:
                     model, optimizer, _ = arms[name]
                     model.train()
                     step_start = perf_counter()
-                    loss = one_update(model, optimizer, batch, calibration, candidates[name][1])
+                    loss = one_update(model, optimizer, update_batch, device_calibration, candidates[name][1])
                     if loss is not None:
                         arm = state["arms"][name]
                         arm["sum_loss"] += loss
@@ -536,6 +589,14 @@ def run(args, parser):
             state["cursor"] += 1
             persist()
             committed += 1
+            if getattr(args, "live_progress", False):
+                print(json.dumps({"event": "archive_committed", "seed": args.initialization_seed,
+                    "stage": state["stage"], "epoch": state["epoch"], "cursor": state["cursor"],
+                    "archives_in_epoch": len(archives), "unique_paths": state["unique_paths"],
+                    "presentations_per_arm": state["path_exposures"], "scenarios": state["unique_scenarios"],
+                    "elapsed_seconds": perf_counter() - start, "checkpoint": checkpoint.name,
+                    "train_loss": {name: arm["sum_loss"] / arm["batches"] for name, arm in state["arms"].items()
+                                   if arm["batches"]}}), flush=True)
             if committed == args.pause_after_archives:
                 publish("requested_pause")
                 return
@@ -546,7 +607,8 @@ def run(args, parser):
             model.eval()
             before = perf_counter()
             with torch.inference_mode():
-                pred = torch.cat([decode(model(standardized(x, calibration), edges), calibration) for x, edges, _, _ in dev])
+                pred = torch.cat([decode(model(standardized(x.to(device), device_calibration), edges.to(device)),
+                                         device_calibration).cpu() for x, edges, _, _ in dev])
             inference = perf_counter() - before
             scores = score(pred, y, valid, dev_groups, **({"detailed": True} if plan else {}))
             obj, checks = assess(scores, state["baselines"]["mean"], state["baselines"]["median"], candidates[name][1],
@@ -567,7 +629,7 @@ def run(args, parser):
             # Prefer a gate-passing checkpoint, then its normalized objective.
             if best is None or (passed and not arm["best_row"]["passed"]) or (
                     passed == arm["best_row"]["passed"] and obj < best - MIN_DELTA):
-                arm.update(best_score=obj, best={k: v.detach().clone() for k, v in model.state_dict().items()},
+                arm.update(best_score=obj, best={k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
                            best_row=dict(row, scores=scores, unique_paths_at_selection=state["unique_paths"],
                                          path_exposures_at_selection=state["path_exposures"],
                                          scenarios_at_selection=state["unique_scenarios"],
@@ -586,7 +648,8 @@ def run(args, parser):
                 best = arm["best_row"]
                 decisions[name] = {"best": best, "curve": arm["curve"], "advanced": best["passed"]}
                 replace_saved(args.out / f"stage-{state['stage']}-{name.replace(':', '-')}.pt",
-                              {"config": config, "calibration": calibration, "name": name, "model": arm["best"]})
+                              {"config": config, "calibration": calibration, "name": name, "model": arm["best"],
+                               "execution": state["execution"]})
                 if plan:
                     # Keep the common optimizer trajectory for matched updates.
                     # The inference snapshot above remains the selected epoch.
