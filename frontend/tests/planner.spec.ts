@@ -6,6 +6,7 @@ const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 test('a first visit leads from baseline through a cost proposal to matched evidence', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
+  await page.getByRole('button', { name: 'Open lab example' }).click();
   await page.getByRole('button', { name: 'Open verified lab planner' }).click();
   await expect(page.getByRole('heading', { name: 'Plan a network change' })).toBeVisible();
   await expect(page.getByText('Saved FRR startup configuration')).toBeVisible();
@@ -69,6 +70,7 @@ test('research details stay behind disclosure and the active plan stays availabl
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('button', { name: 'Research & audit' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Research & audit' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Matched GNNet campaign' })).toContainText('Seed 20261212');
   await expect(page.getByRole('columnheader', { name: 'Checkpoint architecture' })).not.toBeVisible();
   await page.getByText('Candidate architectures and validation statistics', { exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'Checkpoint architecture' })).toBeVisible();

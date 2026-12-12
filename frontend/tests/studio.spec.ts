@@ -7,7 +7,7 @@ test('creates, edits, reviews and reopens a six-router topology', async ({ page 
   const name = 'Campus ring ' + Date.now();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
-  await expect(page.getByRole('heading', { name: 'Five-router FRR lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill(name);
   await page.getByLabel('Topology template').selectOption('ring');
@@ -55,7 +55,7 @@ test('creates, edits, reviews and reopens a six-router topology', async ({ page 
   await page.getByRole('button', { name: 'Save new version' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved version 2.');
   await page.reload();
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByRole('complementary', { name: 'Projects' }).getByRole('button', { name: new RegExp(name) }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await page.getByLabel('Find device').selectOption('r1');
   await expect(page.getByLabel('Device name')).toHaveValue('Distribution');
@@ -70,7 +70,7 @@ test('imports, exports and recovers a project using the mobile workspace', async
   const name = 'Import ' + Date.now();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(app);
-  await expect(page.getByRole('heading', { name: 'Five-router FRR lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   const input = page.getByLabel('Network import file');
   const xml = '<graphml xmlns="http://graphml.graphdrawing.org/xmlns"><graph edgedefault="directed">' +
     '<node id="Site A"/><node id="Site B"/><edge source="Site A" target="Site B"/></graph></graphml>';
@@ -86,7 +86,7 @@ test('imports, exports and recovers a project using the mobile workspace', async
   await page.getByText('Archiving', { exact: true }).click();
   await page.getByLabel('Confirm project name').fill(name);
   await page.getByRole('button', { name: 'Archive project', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Project archived');
+  await expect(page.getByText('Project archived. Its saved versions are preserved.')).toBeVisible();
   await page.getByText('Archived projects').click();
   await page.getByRole('button', { name: 'Restore ' + name }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
@@ -97,7 +97,7 @@ test('imports, exports and recovers a project using the mobile workspace', async
 
 test('connects traffic to a configured capacity risk and reviews a link removal', async ({ page }) => {
   await page.goto(app);
-  await expect(page.getByRole('heading', { name: 'Five-router FRR lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill('Traffic lab ' + Date.now());
   await page.getByLabel('Topology template').selectOption('line');
@@ -122,7 +122,7 @@ test('connects traffic to a configured capacity risk and reviews a link removal'
 
 test('preflights a saved lab revision and downloads the review bundle after addressing', async ({ page }, testInfo) => {
   await page.goto(app);
-  await expect(page.getByRole('heading', { name: 'Five-router FRR lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill('Lab bundle ' + Date.now());
   await page.getByLabel('Topology template').selectOption('ring');

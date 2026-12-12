@@ -6,8 +6,16 @@ export type Connection = {
 };
 export type Demand = { source: string; target: string; mbps: number; packet_bytes: number; protocol: 'UDP' | 'TCP' | 'ICMP' };
 export type StudioDocument = { format: 'impacttwin.network.v1'; nodes: Device[]; links: Connection[]; demands: Demand[] };
+export type GnnetArc = { bandwidth: number; port: number | string | null; attributes: Record<string, unknown> };
+export type GnnetLink = { id: string; source: string; target: string; forward: GnnetArc; reverse: GnnetArc | null };
+export type GnnetFlow = { route: string[]; offered_rate: number; packet_size: number; workload: string };
+export type GnnetSource = { dataset: string; partition: string; archive: string; scenario: string; row: number;
+  graph: string; routing: string; workload_intensity: number; configuration_sha256: string };
+export type GnnetDocument = { format: 'impacttwin.gnnet.v1'; routing: 'explicit'; provenance: GnnetSource;
+  nodes: (Device & { attributes: Record<string, unknown> })[]; links: GnnetLink[]; flows: GnnetFlow[] };
+export type NetworkDocument = StudioDocument | GnnetDocument;
 export type Project = { id: string; name: string; description: string; revision: number; archived: boolean; example: boolean };
-export type Snapshot = Project & { loaded_revision: number; document: StudioDocument };
+export type Snapshot = Project & { loaded_revision: number; document: NetworkDocument };
 export type Revision = { revision: number; saved_at: string | null };
 export type Route = {
   source: string; destination: string; reachable: boolean; cost: number | null; ecmp: boolean;

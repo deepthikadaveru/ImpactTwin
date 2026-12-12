@@ -4,8 +4,10 @@ import { api } from './api';
 import StudioCanvas from './StudioCanvas';
 import StudioInspector, { TrafficEditor } from './StudioInspector';
 import StudioLabPlan from './StudioLabPlan';
+import NetworkLibrary from './NetworkLibrary';
+import GnnetWorkspace from './GnnetWorkspace';
 import { projectUrl, type Connection, type Device, type Project, type Revision, type Route, type Selection,
-  type Snapshot, type StudioDocument, type StudioReview } from './studioTypes';
+  type GnnetDocument, type Snapshot, type StudioDocument, type StudioReview } from './studioTypes';
 import './studio.css';
 
 type History = { past: StudioDocument[]; current: StudioDocument; future: StudioDocument[] };
@@ -51,28 +53,33 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
   const fileInput = useRef<HTMLInputElement>(null);
   const createPanel = useRef<HTMLDetailsElement>(null);
   const document = history?.current;
-  const dirty = !!saved && (name !== saved.name || description !== saved.description
+  const dirty = saved?.document.format === 'impacttwin.network.v1' && (name !== saved.name || description !== saved.description
     || JSON.stringify(document) !== JSON.stringify(saved.document));
   const readOnly = !!(saved?.example || saved?.archived || busy);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
     setLoading(true); setError('');
-    Promise.all([api<Project[]>('/api/studio/projects', options), api<Snapshot>(projectUrl('verified-frr'), options)])
-    .then(([rows, example]) => {
-      setProjects(rows);
-      load(example, [{ revision: 1, saved_at: null }]);
-    }).catch((err) => { if (!controller.signal.aborted) setError(failure(err)); })
+    api<Project[]>('/api/studio/projects', options).then(setProjects)
+    .catch((err) => { if (!controller.signal.aborted) setError(failure(err)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [loadKey]);
 
   function load(snapshot: Snapshot, revisions: Revision[]) {
-    setSaved(snapshot); setVersions(revisions); setHistory(initial(snapshot.document));
+    setSaved(snapshot); setVersions(revisions);
+    setHistory(snapshot.document.format === 'impacttwin.network.v1' ? initial(snapshot.document) : null);
     setName(snapshot.name); setDescription(snapshot.description); setSelection(null);
     setConfirmName(''); setReview(null); setShowing('proposed'); setFocus(undefined);
     setSource(snapshot.document.nodes[0]?.id ?? '');
     setDestination(snapshot.document.nodes.at(-1)?.id ?? '');
+    if (!snapshot.example && !snapshot.archived) {
+      try {
+        const stored = JSON.parse(localStorage.getItem('impacttwin.recent_networks.v1') ?? '[]');
+        const recent = Array.isArray(stored) ? stored.filter((id) => typeof id === 'string' && id !== snapshot.id) : [];
+        localStorage.setItem('impacttwin.recent_networks.v1', JSON.stringify([snapshot.id, ...recent].slice(0, 6)));
+      } catch { /* The project is usable without browser storage. */ }
+    }
   }
   const confirmDiscard = () => !dirty || window.confirm('Switch projects and discard unsaved design edits?');
   const run = async (operation: () => Promise<void>) => {
@@ -108,7 +115,9 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
       }) });
       const historyRows = await api<Revision[]>(projectUrl(saved.id) + '/versions');
       // The committed draft stays on screen with the user's route and inspector selection.
-      setSaved(result); setVersions(historyRows); setHistory(initial(result.document)); setReview(null); setShowing('proposed');
+      setSaved(result); setVersions(historyRows);
+      setHistory(result.document.format === 'impacttwin.network.v1' ? initial(result.document) : null);
+      setReview(null); setShowing('proposed');
       await refreshProjects(); setNotice('Saved version ' + result.revision + '.');
     });
   };
@@ -116,14 +125,24 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
     if (!saved || !confirmDiscard()) return;
     void run(async () => {
       const clone = await api<Snapshot>(projectUrl(saved.id) + '/duplicate?revision=' + saved.loaded_revision, { method: 'POST' });
-      await open(clone.id); await refreshProjects(); setNotice('Copied saved configuration. Lab observations stay with the original example.');
+      await open(clone.id); await refreshProjects(); setNotice('Copied saved configuration into a new project.');
+    });
+  };
+  const saveGnnet = (draft: GnnetDocument) => {
+    if (!saved) return;
+    void run(async () => {
+      const result = await api<Snapshot>(projectUrl(saved.id), { method: 'PUT', body: JSON.stringify({
+        revision: saved.revision, name: saved.name, description: saved.description, document: draft,
+      }) });
+      await open(result.id, result.loaded_revision); await refreshProjects();
+      setNotice('Saved version ' + result.revision + '.');
     });
   };
   const archive = () => {
     if (!saved || confirmName !== saved.name || !confirmDiscard()) return;
     void run(async () => {
       await api<void>(projectUrl(saved.id) + '/archive', { method: 'POST', body: JSON.stringify({ name: confirmName, revision: saved.revision }) });
-      await open('verified-frr'); await refreshProjects(); setNotice('Project archived. Its saved versions are preserved.');
+      setSaved(null); setHistory(null); await refreshProjects(); setNotice('Project archived. Its saved versions are preserved.');
     });
   };
   const change = (next: StudioDocument) => {
@@ -192,9 +211,9 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
   const importProject = (file?: File) => {
     if (!file || !confirmDiscard()) return;
     void run(async () => {
-      if (file.size > 500_000) throw new Error('Import files must be under 500 KB.');
-      const raw = await file.text();
       const graphml = /\.(graphml|xml)$/i.test(file.name);
+      if (file.size > (graphml ? 500_000 : 3_000_000)) throw new Error('This file exceeds the import size limit.');
+      const raw = await file.text();
       const decoded = graphml ? null : JSON.parse(raw);
       const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Imported network';
       const snapshot = await api<Snapshot>('/api/studio/projects' + (graphml ? '/import-graphml' : ''), {
@@ -209,8 +228,11 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
   const options = [...(document?.nodes ?? []), ...(saved?.document.nodes.filter((node) => !proposedIds.has(node.id)) ?? [])];
   const routeFor = (side: 'baseline' | 'proposed') => review?.[side].flows.find((row) => row.source === source && row.destination === destination);
   const visibleDoc = showing === 'baseline' && saved ? saved.document : document;
+  const openProject = (id: string) => { if (confirmDiscard()) void run(() => open(id)); };
+  const browse = () => { if (confirmDiscard()) { setSaved(null); setHistory(null); setError(''); setNotice(''); } };
   return <>
-    <div className="planner-title"><div><h1>Network Studio</h1><p>Build a topology, save a version, and test a change before touching the lab.</p></div></div>
+    <div className="planner-title"><div><h1>Network Studio</h1><p>Understand a network before changing it.</p></div>
+      {saved && <button className="control" disabled={busy} onClick={browse}>Browse networks</button>}</div>
     {error && <div className="inline-error" role="alert"><p>{error}</p>{!saved && <button className="control" onClick={() => setLoadKey(loadKey + 1)}>Retry Studio</button>}</div>}
     {notice && <p className="studio-notice" role="status">{notice}</p>}
     {loading && <p role="status">Loading network projects…</p>}
@@ -220,7 +242,7 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
         <div className="studio-project-list">
           {projects.filter((item) => !item.archived).map((item) => <button type="button" key={item.id} disabled={busy}
             aria-current={saved?.id === item.id ? 'true' : undefined}
-            onClick={() => { if (confirmDiscard()) void run(() => open(item.id)); }}>
+            onClick={() => openProject(item.id)}>
             <Network size={15}/><span>{item.name}<small>{item.example ? 'Verified example' : 'Version ' + item.revision}</small></span>
           </button>)}
         </div>
@@ -248,7 +270,38 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
           </div>)}</details>}
       </aside>
 
-      {saved && document && visibleDoc && <>
+      {!saved && <div className="studio-main-wide"><NetworkLibrary projects={projects} busy={busy} open={openProject}
+        importNetwork={() => fileInput.current?.click()} startBuild={() => {
+          if (createPanel.current) {
+            createPanel.current.open = true;
+            createPanel.current.querySelector('input')?.focus();
+          }
+        }}/></div>}
+
+      {saved?.document.format === 'impacttwin.gnnet.v1' && <div className="studio-main-wide">
+        <section className="workspace-card studio-project-header">
+          <h2>{saved.name}</h2>
+          <p>GNNet 2021 · Explicit routes · Version {saved.loaded_revision}</p>
+          <div className="option-group">
+            <button className="control" disabled={busy} onClick={duplicate}>Copy to my projects</button>
+            <button className="control" onClick={() => downloadJson('impacttwin-gnnet.json',
+              { name: saved.name, description: saved.description, document: saved.document })}>Export JSON</button>
+          </div>
+          {!saved.example && <details className="disclosure"><summary>Project history and archiving</summary>
+            <label>Saved version<select value={saved.loaded_revision} disabled={busy} onChange={(e) =>
+              void run(() => open(saved.id, Number(e.target.value)))}>
+              {versions.map((item) => <option value={item.revision} key={item.revision}>Version {item.revision}</option>)}</select></label>
+            {!saved.archived && <><label>Confirm project name<input value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}/></label>
+              <button className="control" disabled={busy || confirmName !== saved.name} onClick={archive}>Archive project</button></>}
+          </details>}
+        </section>
+        <GnnetWorkspace key={saved.id + ':' + saved.loaded_revision} document={saved.document} project={saved.id} revision={saved.loaded_revision}
+          save={!readOnly && saved.revision === saved.loaded_revision ? saveGnnet : undefined}
+          exportReview={(value) => downloadJson('impacttwin-gnnet-review.json', value)}/>
+      </div>}
+
+      {saved?.document.format === 'impacttwin.network.v1' && document && visibleDoc?.format === 'impacttwin.network.v1' && <>
         <div className="studio-work">
           <section className="workspace-card studio-project-header">
             <h2>{name || 'Untitled network'}</h2>

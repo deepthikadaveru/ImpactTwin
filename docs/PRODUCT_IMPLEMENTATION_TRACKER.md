@@ -1,0 +1,20 @@
+# ImpactTwin implementation tracker
+
+The [master specification](MASTER_PRODUCT_SPECIFICATION.md) is the acceptance reference. Status here describes what has been demonstrated. Keep the training campaign and reserved datasets outside product tests.
+
+| ID | Master sections | Implemented evidence | Remaining acceptance and dependencies | Status |
+| --- | --- | --- | --- | --- |
+| A. Choose a network | 2–4, 6, 29 | GNNet library, actual graph previews, size filter, recent projects, import/build controls and a separate FRR teaching example. | Broader catalogue filters and novice walkthrough require independent usability verification. | Implemented for four GNNet examples |
+| B. Canonical inputs | 4.1, 5, 6.4, 11, 31 | Existing JSON, GraphML and version history. GNNet explicit-route JSON preserves directed capacities and supplied port, queue, workload and provenance fields. | Complete import preview, GML/YAML/CSV/Excel/FRR converters and reusable traffic profiles. | Partial |
+| C. Interactive graph | 7–9, 30 | React Flow editor and GNNet inspector, selected route, capacity/load overlays and mobile navigation. | Editable GNNet layout, topology grouping, more complete interface/flow filtering and general accessibility review. | Partial |
+| D. Understand network | 10–11, 28 | Archived route sequences, configured bottleneck and load, directed SCCs and undirected physical bridge analysis. | Interactive reachability/traffic matrices, resilience analyses and expanded contextual definitions. | Partial |
+| E. Predict changes | 12–13, 21, 24 | Version-bound GNNet directional capacity comparisons and opt-in provisional selected-flow estimates from four local checkpoints. | Target eligibility registry, uncertainty, larger budget qualification, more interventions and port/queue/goodput evidence. | Provisional |
+| F. Compare and assess risk | 14–16, 27 | Before/after load toggle, affected flows, bottleneck deltas, saved capacity revisions and comparison export. | Named alternatives, synchronized side-by-side views, SLA policies and qualified recommendations. | Partial |
+| G. Train and evaluate | 21–25, 40 | Four-model standalone comparison and distinct splits. Read-only progress from published summaries. | Continue gated campaign, independent result presentation, broader targets and qualification before protocol-frozen official test. | In progress |
+| H. Lab validation | 17–20, 26, 33 | Archived verified experiments, calibration and bundle preparation. | Recover lab after training, verify translation/route parity and add safe revision-scoped live authorizations, measurements and recovery. | Execution deferred during training |
+| I. Evidence and reporting | 27, 31–32 | Versioned projects, provenance and machine-readable configuration/review exports. | Persist model-qualified result identity, named alternatives, experiment linkage, CSV measurement and visual reporting. | Partial |
+| J. Product acceptance | 1–3, 28–30, 34–39 | Backend and browser checks exercise the real library and saved projects. | Independent unfamiliar-operator study and full master checklist across compatible prediction and lab workflows. | In progress |
+
+The catalogue reads only configuration members of fixed official-train examples outside the current selection, calibration, and evaluation archives. Model and lab actions are separate. GNNet forecasts are explicitly research estimates for unchanged curated configurations and exact copies. Proposed revisions still support deterministic analysis. The library combines GNS3's map-and-inspector pattern with explicit endpoint routes in the workspace. [GNS3 project topology](https://docs.gns3.com/docs-3.1-en/web-ui/project-topology) · [Forward Networks path query concept](https://docs.fwd.app/25.10/api-doc/)
+
+Taste Skill, Web Design Guidelines, Awesome Design and Image to Code were unavailable in the checked local inventories. React Best Practices, Full-Story Verification, and the installed Playwright Test CLI supported implementation and verification.

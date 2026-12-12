@@ -16,11 +16,14 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import NetworkProject, NetworkRevision
 from ..schemas import NetworkState
+from ..gnnet_document import GnnetDocument, GnnetForecast, GnnetProposal
 from ..studio_models import (
     MAX_LINKS, MAX_NODES, Connection, Device, Name, ProjectCreate, ProjectSave,
-    StudioModel, StudioReview, TopologyDocument,
+    StudioModel, StudioReview, TopologyDocument, document_adapter,
 )
 from .exact_network import compare_networks
+from .gnnet_examples import DESCRIPTION, EXAMPLES, analyze_gnnet, directed_capacities, load_example, source_root
+from .gnnet_forecast import forecast
 from .planner import baseline as lab_baseline
 from .studio_lab import bundle_zip, plan_bundle
 from .topology import PATH
@@ -95,6 +98,11 @@ def example():
             "revision": 1, "archived": False, "example": True}
 
 
+def gnnet_example(project_id):
+    return {"id": project_id, "name": EXAMPLES[project_id][0], "description": DESCRIPTION,
+            "revision": 1, "archived": False, "example": True}
+
+
 def get_project(db, project_id):
     project = db.get(NetworkProject, project_id)
     if project is None:
@@ -103,6 +111,14 @@ def get_project(db, project_id):
 
 
 def snapshot(db, project_id, version=None):
+    if project_id in EXAMPLES:
+        if version not in (None, 1):
+            raise HTTPException(404, "The example has one configuration.")
+        try:
+            document = load_example(source_root(), project_id)
+        except (OSError, ValueError, IndexError, nx.NetworkXException) as exc:
+            raise HTTPException(503, "The local GNNet example configuration is unavailable.") from exc
+        return gnnet_example(project_id) | {"loaded_revision": 1, "document": document}
     if project_id == EXAMPLE:
         if version not in (None, 1):
             raise HTTPException(404, "The example has one saved configuration.")
@@ -112,7 +128,7 @@ def snapshot(db, project_id, version=None):
     row = db.get(NetworkRevision, (project_id, version))
     if row is None:
         raise HTTPException(404, "Saved version not found.")
-    return metadata(project) | {"loaded_revision": version, "document": TopologyDocument.model_validate_json(row.document_json)}
+    return metadata(project) | {"loaded_revision": version, "document": document_adapter.validate_json(row.document_json)}
 
 
 def insert(db, name, description, document):
@@ -128,6 +144,27 @@ def insert(db, name, description, document):
 def projects(db: Session = Depends(get_db)):
     rows = db.scalars(select(NetworkProject).order_by(NetworkProject.created_at.desc())).all()
     return [example(), *(metadata(row) for row in rows)]
+
+
+@router.get("/examples")
+def examples():
+    rows = []
+    for project_id in EXAMPLES:
+        row = gnnet_example(project_id)
+        try:
+            doc = load_example(source_root(), project_id)
+        except (OSError, ValueError, IndexError, nx.NetworkXException):
+            rows.append(row | {"available": False})
+            continue
+        analysis = analyze_gnnet(doc)
+        rows.append(row | {"available": True, "nodes": len(doc.nodes), "connections": len(doc.links),
+                           "active_flows": analysis["active_flows"], "workload": doc.provenance.workload_intensity,
+                           "peak_load": max(arc["offered_load_ratio"] for arc in analysis["links"]),
+                           "provenance": doc.provenance, "preview": {
+                               "nodes": [{"id": n.id, "x": n.x, "y": n.y} for n in doc.nodes],
+                               "links": [[link.source, link.target] for link in doc.links],
+                           }})
+    return rows
 
 
 @router.post("", status_code=201)
@@ -181,7 +218,7 @@ def load(project_id: str, revision: int | None = None, db: Session = Depends(get
 
 @router.get("/{project_id}/versions")
 def versions(project_id: str, db: Session = Depends(get_db)):
-    if project_id == EXAMPLE:
+    if project_id == EXAMPLE or project_id in EXAMPLES:
         return [{"revision": 1, "saved_at": None}]
     get_project(db, project_id)
     rows = db.scalars(select(NetworkRevision).where(NetworkRevision.project_id == project_id)
@@ -191,9 +228,11 @@ def versions(project_id: str, db: Session = Depends(get_db)):
 
 @router.put("/{project_id}")
 def save(project_id: str, payload: ProjectSave, db: Session = Depends(get_db)):
-    if project_id == EXAMPLE:
-        raise HTTPException(409, "Duplicate the verified lab example before saving changes.")
-    get_project(db, project_id)
+    if project_id == EXAMPLE or project_id in EXAMPLES:
+        raise HTTPException(409, "Duplicate the example before saving changes.")
+    original = snapshot(db, project_id)["document"]
+    if original.format != payload.document.format:
+        raise HTTPException(422, "A revision must preserve the project's routing format.")
     updated = db.execute(update(NetworkProject).where(NetworkProject.id == project_id,
                          NetworkProject.archived_at.is_(None), NetworkProject.revision == payload.revision)
                          .values(name=payload.name, description=payload.description, revision=payload.revision+1))
@@ -218,8 +257,8 @@ class ArchiveRequest(StudioModel):
 
 @router.post("/{project_id}/archive", status_code=204)
 def archive(project_id: str, payload: ArchiveRequest, db: Session = Depends(get_db)):
-    if project_id == EXAMPLE:
-        raise HTTPException(409, "The verified lab example is read-only.")
+    if project_id == EXAMPLE or project_id in EXAMPLES:
+        raise HTTPException(409, "Built-in examples are read-only.")
     project = get_project(db, project_id)
     updated = db.execute(update(NetworkProject).where(NetworkProject.id == project.id,
                          NetworkProject.archived_at.is_(None), NetworkProject.revision == payload.revision,
@@ -242,6 +281,8 @@ def restore(project_id: str, db: Session = Depends(get_db)):
 @router.get("/{project_id}/lab-plan")
 def lab_plan(project_id: str, revision: int, download: bool = False, db: Session = Depends(get_db)):
     saved = snapshot(db, project_id, revision)
+    if isinstance(saved["document"], GnnetDocument):
+        raise HTTPException(422, "GNNet explicit-route designs require separately verified FRR translation.")
     if saved["example"] or saved["archived"]:
         raise HTTPException(409, "Open an active custom project to prepare a lab bundle.")
     plan, files = plan_bundle(project_id, revision, saved["document"])
@@ -277,6 +318,8 @@ def routing_state(document, inspected_pairs):
 @router.post("/{project_id}/review")
 def review(project_id: str, payload: StudioReview, db: Session = Depends(get_db)):
     original = snapshot(db, project_id, payload.baseline_revision)["document"]
+    if isinstance(original, GnnetDocument):
+        raise HTTPException(422, "Use explicit-route analysis for GNNet designs.")
     pair = (payload.source, payload.target)
     ids = {node.id for doc in (original, payload.proposed) for node in doc.nodes}
     if payload.source == payload.target or not set(pair) <= ids:
@@ -289,6 +332,54 @@ def review(project_id: str, payload: StudioReview, db: Session = Depends(get_db)
     if not 25 <= nodes <= 50:
         support["reasons"].append(f"This design has {nodes} devices. The GNNet training domain contains 25–50 nodes.")
     return result | {"project_id": project_id, "baseline_revision": payload.baseline_revision, "prediction": support}
+
+
+def gnnet_snapshot(db, project_id, revision):
+    document = snapshot(db, project_id, revision)["document"]
+    if not isinstance(document, GnnetDocument):
+        raise HTTPException(422, "This operation requires an explicit-route GNNet project.")
+    return document
+
+
+@router.get("/{project_id}/gnnet-analysis")
+def gnnet_analysis(project_id: str, revision: int, db: Session = Depends(get_db)):
+    return analyze_gnnet(gnnet_snapshot(db, project_id, revision))
+
+
+@router.post("/{project_id}/gnnet-capacity-review")
+def gnnet_capacity_review(project_id: str, payload: GnnetProposal, db: Session = Depends(get_db)):
+    document = gnnet_snapshot(db, project_id, payload.revision)
+    pair = (payload.source, payload.target)
+    before = next((row for row in analyze_gnnet(document)["links"]
+                   if pair == (row["source"], row["destination"])), None)
+    if before is None:
+        raise HTTPException(422, "Select an existing directed connection.")
+    capacities = directed_capacities(document)
+    affected = []
+    for flow in document.flows:
+        hops = list(zip(flow.route, flow.route[1:]))
+        if flow.offered_rate > 0 and pair in hops:
+            affected.append({"source": flow.route[0], "target": flow.route[-1],
+                             "before_bottleneck": min(capacities[hop] for hop in hops),
+                             "proposed_bottleneck": min(payload.bandwidth if hop == pair else capacities[hop] for hop in hops)})
+    return {"project_id": project_id, "revision": payload.revision, "baseline": before,
+            "proposed": before | {"capacity": payload.bandwidth,
+                                  "offered_load_ratio": before["offered_rate"] / payload.bandwidth},
+            "affected_flows": affected, "routing": "explicit_routes_preserved"}
+
+
+@router.post("/{project_id}/gnnet-forecast")
+def gnnet_forecast(project_id: str, payload: GnnetForecast, db: Session = Depends(get_db)):
+    document = gnnet_snapshot(db, project_id, payload.revision)
+    try:
+        outputs = forecast(document, payload)
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(503, "Provisional model snapshots or local inference capacity are unavailable.") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"status": "provisional_research", "project_id": project_id,
+            "source_configuration_sha256": document.provenance.configuration_sha256,
+            "proposal": payload, "outputs": outputs}
 
 
 @router.post("/tools/address")

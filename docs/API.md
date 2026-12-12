@@ -20,6 +20,17 @@ Routes below are relative to `/api/studio/projects`.
 
 The portable format is `impacttwin.network.v1`. Draft capacities and demands are in Mb/s. The calculation response uses bits/s for capacities and demands, with dimensionless offered-load ratios. Revisions describe topology and workload. A project stored here has no deployment privileges.
 
+The explicit-route variant uses `impacttwin.gnnet.v1` in the same revision store. Capacities, equivalent offered rates and packet sizes retain their archived units. The schema carries original directed ports, workload fields and ordered routes. The OSPF review and lab-plan endpoints reject this variant.
+
+| Request | Contract |
+| --- | --- |
+| GET /examples | Returns curated GNNet preview topology, workload summary, provenance and availability. |
+| GET /{id}/gnnet-analysis?revision=1 | Returns configuration-derived directed loads and graph structure for an explicit-route revision. |
+| POST /{id}/gnnet-capacity-review | Accepts revision, directed source/target and bandwidth. Returns before/after configured load and affected flow bottlenecks. No state change. |
+| POST /{id}/gnnet-forecast | Adds the selected flow endpoints to the capacity request. Returns provisional estimates, checkpoint hashes and input provenance. An unchanged catalogue configuration, compatible local weights and sufficient memory are required. |
+
+The research dashboard reads `GET /api/research/gnnet-comparison`. It reports published per-seed training summaries and the latest supervisor event without loading checkpoint tensors.
+
 ## Existing analysis and laboratory routes
 
 GET `/api/health`, `/api/overview`, `/api/lab/status`, `/api/topology`; GET/POST `/api/campaigns`; POST `/api/campaigns/{id}/start` (safety-blocked until lab runner validated); GET `/api/experiments`; GET `/api/dataset/quality`; GET `/api/dataset/export.csv`; GET `/api/models/status`; POST `/api/models/train-baseline`; GET `/api/reports/summary`. Swagger UI is `/docs`.

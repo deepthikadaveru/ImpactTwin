@@ -19,6 +19,7 @@ from .services.ml import status as model_status,train_baseline
 from .services.prediction_support import lab_prediction_support
 from .services.planner import Draft, baseline as planner_baseline, review as planner_review
 from .services.studio import router as studio_router
+from .services.research_progress import campaign_progress
 from .services.topology import load_topology,graph_from_config,validate_topology
 @asynccontextmanager
 async def lifespan(app):
@@ -85,6 +86,11 @@ def planning_review(draft: Draft):
         return planner_review(draft)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/research/gnnet-comparison")
+def gnnet_comparison_progress():
+    return campaign_progress(settings.data_dir)
 
 
 @app.get("/api/research/progress")

@@ -3,27 +3,15 @@
 from ipaddress import IPv4Interface
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, model_validator
+from pydantic import Field, FiniteFloat, StringConstraints, TypeAdapter, model_validator
+from .gnnet_document import GnnetDocument
+from .studio_models_base import Device, Id, Name, StudioModel
 
-Id = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Port = Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_.-]{0,14}$")]
 Cost = Annotated[int, Field(strict=True, ge=1, le=65_535)]
 Capacity = Annotated[FiniteFloat, Field(gt=0, le=100_000_000)]
 Template = Literal["blank", "star", "ring", "mesh", "tree", "line", "hierarchical"]
 MAX_NODES, MAX_LINKS = 120, 400
-
-
-class StudioModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class Device(StudioModel):
-    id: Id
-    name: Name
-    kind: Literal["router", "endpoint"] = "router"
-    x: FiniteFloat = Field(ge=-100_000, le=100_000)
-    y: FiniteFloat = Field(ge=-100_000, le=100_000)
 
 
 class Connection(StudioModel):
@@ -98,19 +86,23 @@ class TopologyDocument(StudioModel):
         return self
 
 
+NetworkDocument = TopologyDocument | GnnetDocument
+document_adapter = TypeAdapter(NetworkDocument)
+
+
 class ProjectCreate(StudioModel):
     name: Name
     description: str = Field(default="", max_length=1000)
     template: Template = "blank"
     size: int = Field(default=5, ge=2, le=MAX_NODES)
-    document: TopologyDocument | None = None
+    document: NetworkDocument | None = None
 
 
 class ProjectSave(StudioModel):
     revision: int = Field(ge=1)
     name: Name
     description: str = Field(default="", max_length=1000)
-    document: TopologyDocument
+    document: NetworkDocument
 
 
 class StudioReview(StudioModel):

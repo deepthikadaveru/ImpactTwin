@@ -4,6 +4,7 @@ import { api, apiUrl, exportUrl } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
 import Studio from './Studio';
+import CampaignProgress from './CampaignProgress';
 import './planner.css';
 
 type Page = 'Network Studio' | 'Plan a change' | 'Lab evidence' | 'Research & audit';
@@ -20,14 +21,12 @@ export default function App() {
   const [evidenceError, setEvidenceError] = useState(false);
   const [topology, setTopology] = useState<Topology | null>(null);
   const [trial, setTrial] = useState<string>();
-  const [lab, setLab] = useState<{ available: boolean; message: string } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     api<Evidence | null>('/api/lab/trials', { signal }).then(setEvidence)
       .catch(() => { if (!signal.aborted) setEvidenceError(true); });
     api<Topology>('/api/topology', { signal }).then(setTopology).catch(() => {});
-    api<{ available: boolean; message: string }>('/api/lab/status', { signal }).then(setLab).catch(() => {});
     return () => controller.abort();
   }, []);
   const navigate = (destination: Page) => {
@@ -42,8 +41,6 @@ export default function App() {
           {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
             onClick={() => { setTrial(undefined); navigate(name); }}><Icon size={15}/>{name}</button>)}
         </nav>
-        <span className="admin-lab" title={lab?.message}><i data-online={lab?.available ?? false}/>
-          {lab?.available ? 'Isolated lab online' : lab ? 'Isolated lab offline' : 'Checking isolated lab'}</span>
       </div>
     </header>
     <main className="admin-main">
@@ -76,6 +73,7 @@ function Research({ evidence }: { evidence: Evidence | null }) {
   }, []);
   return <>
     <div className="planner-title"><div><h1>Research &amp; audit</h1><p>Inspect the recorded inputs, validation results and limits behind the workspace.</p></div></div>
+    <CampaignProgress/>
     <section className="workspace-card">
       <h2>Performance-model evidence</h2>
       <p>These checks use GNNet simulator data. The isolated lab is outside the training domain.</p>

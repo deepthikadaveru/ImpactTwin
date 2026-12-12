@@ -72,6 +72,34 @@ def test_verified_example_stays_read_only_and_clone_is_independent(studio):
     assert not clone["example"] and clone["document"] == example["document"]
 
 
+def test_gnnet_library_keeps_routes_units_and_revision_isolation(studio):
+    from impacttwin.services.gnnet_examples import reserved_archives, source_root
+
+    if not source_root().is_dir():
+        pytest.skip("Local GNNet archives are unavailable.")
+    catalogue = studio.get(STUDIO + "/examples").json()
+    assert [item["nodes"] for item in catalogue] == [25, 25, 35, 50]
+    assert all(item["available"] and item["provenance"]["archive"] not in reserved_archives() for item in catalogue)
+    url = STUDIO + "/gnnet-25-busy"
+    doc = studio.get(url).json()["document"]
+    assert doc["format"] == "impacttwin.gnnet.v1" and len(doc["flows"]) == 600
+    assert all("cost" not in arc for arc in doc["links"])
+    clone = studio.post(url + "/duplicate").json()
+    assert studio.get(f"{STUDIO}/{clone['id']}").json()["document"] == doc
+    analysis = studio.get(url + "/gnnet-analysis", params={"revision": 1}).json()
+    peak = max(analysis["links"], key=lambda arc: arc["offered_load_ratio"])
+    assert peak["offered_load_ratio"] == pytest.approx(1.2487602)
+    payload = {"revision": 1, "source": peak["source"], "target": peak["destination"],
+               "bandwidth": peak["capacity"] / 2}
+    review = studio.post(url + "/gnnet-capacity-review", json=payload).json()
+    assert review["routing"] == "explicit_routes_preserved"
+    assert review["proposed"]["offered_load_ratio"] == pytest.approx(2 * peak["offered_load_ratio"])
+    assert len(review["affected_flows"]) == peak["flow_traversals"]
+    assert studio.get(url + "/lab-plan", params={"revision": 1}).status_code == 422
+    assert studio.post(url + "/gnnet-forecast", json=payload | {"bandwidth": 1,
+                       "flow_source": "0", "flow_target": "1"}).status_code in (422, 503)
+
+
 def test_review_calculates_ecmp_and_offered_load_without_guessing(studio):
     project = create(studio)
     url = f"{STUDIO}/{project['id']}"

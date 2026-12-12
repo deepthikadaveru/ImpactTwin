@@ -5,29 +5,30 @@ import {
   type Node, type Edge, type NodeProps, type OnNodesChange, type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { StudioDocument, Selection, Route } from './studioTypes';
+import type { NetworkDocument, Selection, Route } from './studioTypes';
 
-type CanvasNode = Node<{ name: string; kind: 'router' | 'endpoint'; endpoint: boolean }, 'networkDevice'>;
+type CanvasNode = Node<{ name: string; kind: 'router' | 'endpoint'; endpoint: boolean; explicit: boolean }, 'networkDevice'>;
 type Overlay = 'cost' | 'capacity' | 'load';
 const pairKey = (a: string, b: string) => a + ':' + b;
 
 function NetworkDevice({ data }: NodeProps<CanvasNode>) {
   return <div className={'studio-device ' + data.kind + (data.endpoint ? ' path-device' : '')}>
     <Handle type="target" position={Position.Left}/>
-    <span>{data.kind === 'router' ? 'RTR' : 'END'}</span><b>{data.name}</b>
+    {!data.explicit && <span>{data.kind === 'router' ? 'RTR' : 'END'}</span>}<b>{data.name}</b>
     <Handle type="source" position={Position.Right}/>
   </div>;
 }
 const nodeTypes = { networkDevice: NetworkDevice };
 
 export default function StudioCanvas({ document, selection, readonly, connect, select, move, route, loads, focus }: {
-  document: StudioDocument; selection: Selection; readonly: boolean;
+  document: NetworkDocument; selection: Selection; readonly: boolean;
   connect: (a: string, b: string) => void; select: (value: Selection) => void;
   move: (points: { id: string; x: number; y: number }[]) => void; route?: Route;
   loads?: { source: string; destination: string; offered_load_ratio: number | null }[];
   focus?: string;
 }) {
-  const [overlay, setOverlay] = useState<Overlay>('cost');
+  const explicit = document.format === 'impacttwin.gnnet.v1';
+  const [overlay, setOverlay] = useState<Overlay>(explicit ? 'load' : 'cost');
   const [instance, setInstance] = useState<ReactFlowInstance<CanvasNode, Edge>>();
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [expanded, setExpanded] = useState(false);
@@ -36,8 +37,8 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
     id: node.id, type: 'networkDevice', position: { x: node.x, y: node.y },
     selected: selection?.kind === 'device' && selection.id === node.id,
     ariaLabel: node.name + ', ' + node.kind,
-    data: { name: node.name, kind: node.kind, endpoint: route?.source === node.id || route?.destination === node.id },
-  })), [document.nodes, selection, route]);
+    data: { name: node.name, kind: node.kind, explicit, endpoint: route?.source === node.id || route?.destination === node.id },
+  })), [document.nodes, selection, route, explicit]);
   useEffect(() => setNodes(originals), [originals]);
   useEffect(() => {
     const node = focus && instance?.getNode(focus);
@@ -58,16 +59,19 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
     const ratio = ratios.get(pairKey(link.source, link.target));
     const reverseRatio = ratios.get(pairKey(link.target, link.source));
     const asPercent = (value?: number | null) => value == null ? '?' : Math.round(value * 100) + '%';
-    const directions = (outbound: string, inbound: string) => outbound + (link.reverse_cost == null ? '' : ' / ' + inbound);
-    const label = overlay === 'cost' ? 'Cost ' + directions(String(link.cost), String(link.reverse_cost)) :
-      overlay === 'capacity' ? directions(String(link.capacity_mbps ?? '?'), String(link.reverse_capacity_mbps ?? '?')) + ' Mb/s' :
+    const bidirectional = 'forward' in link ? link.reverse != null : link.reverse_cost != null;
+    const directions = (outbound: string, inbound: string) => outbound + (bidirectional ? ' / ' + inbound : '');
+    const capacity = 'forward' in link ? directions(String(link.forward.bandwidth), String(link.reverse?.bandwidth ?? '?')) + ' GNNet units' :
+      directions(String(link.capacity_mbps ?? '?'), String(link.reverse_capacity_mbps ?? '?')) + ' Mb/s';
+    const label = overlay === 'cost' && 'cost' in link ? 'Cost ' + directions(String(link.cost), String(link.reverse_cost)) :
+      overlay === 'capacity' ? capacity :
       directions(asPercent(ratio), asPercent(reverseRatio)) + ' offered';
     const overloaded = overlay === 'load' && ((ratio ?? 0) >= 1 || (reverseRatio ?? 0) >= 1);
     const color = active ? '#097061' : selected ? '#a35b22' : overloaded ? '#a33e2e' : '#697f90';
     return { id: link.id, source: link.source, target: link.target, type: 'straight', selected,
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
-      ...(link.reverse_cost === null ? {} : { markerStart: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 } }),
-      label: document.links.length <= 36 || active || selected ? label : undefined,
+      ...(bidirectional ? { markerStart: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 } } : {}),
+      label: document.links.length <= 36 || selected || (active && !explicit) ? label : undefined,
       labelStyle: { fill: '#283b44', fontSize: 11 }, labelBgStyle: { fill: '#fff', fillOpacity: .92 },
       style: { stroke: color, strokeWidth: active || selected ? 3 : 1.7 },
       ariaLabel: (labels.get(link.source) ?? link.source) + ' to ' +
@@ -79,12 +83,13 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       ? [{ id: change.id, x: change.position.x, y: change.position.y }] : []);
     if (keys.length) move(keys);
   };
-  return <section className={'studio-canvas' + (expanded ? ' studio-expanded' : '')} aria-label="Topology canvas">
+  return <section className={'studio-canvas' + (explicit ? ' studio-gnnet' : '') + (expanded ? ' studio-expanded' : '')}
+    aria-label="Topology canvas">
     <div className="studio-canvas-bar">
       <div><strong>Topology</strong><small>{document.nodes.length} devices · {document.links.length} {document.links.length === 1 ? 'connection' : 'connections'}
         {selectionCount > 1 ? ' · ' + selectionCount + ' selected' : ''}</small></div>
       <label className="studio-overlay">Overlay <select value={overlay} onChange={(e) => setOverlay(e.target.value as Overlay)}>
-        <option value="cost">Routing cost</option><option value="capacity">Capacity</option><option value="load">Offered load</option>
+        {!explicit && <option value="cost">Routing cost</option>}<option value="capacity">Capacity</option><option value="load">Offered load</option>
       </select></label>
       <button className="control" type="button" onClick={() => setExpanded(!expanded)} aria-pressed={expanded}>
         <Maximize2 size={15}/>{expanded ? 'Exit expanded view' : 'Expand canvas'}
@@ -107,6 +112,7 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       </ReactFlow>
       {!nodes.length && <p className="studio-empty-canvas">Add a device or start with a template to build your network.</p>}
     </div>
-    <p className="studio-legend">Arrows show allowed directions. Teal marks the calculated route. Labels show outgoing / reverse values. ? means unknown.</p>
+    <p className="studio-legend">{explicit ? 'Teal marks the archived route. Red shows a direction offered at least its capacity.' :
+      'Arrows show allowed directions. Teal marks the calculated route. Labels show outgoing / reverse values. ? means unknown.'}</p>
   </section>;
 }
