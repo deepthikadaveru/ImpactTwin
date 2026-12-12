@@ -1,3 +1,10 @@
+# Pre-training audit (2026-12-12)
+
+- Base `65e2148`, synchronized before the audit. Confirmed official split inventories and the full train census fingerprint. Sampled CRC checks passed on nine train/validation archives. No test archive contents were read. Prior parser-level label inspection is disclosed in the [audit](docs/PRETRAINING_AUDIT.md).
+- With `PYTHONPATH=backend`, ran `python scripts/audit_gnnet_checkpoints.py` from the project virtual environment. Verified 53 selected weight files and five progress files against saved configurations, current manifests and model shapes. The two active widening cursors remain paused. Ran `python -m pytest -q backend/tests/test_gnnet_parser.py backend/tests/test_gnn_models.py backend/tests/test_campaign_quality.py backend/tests/test_gnnet_campaign.py backend/tests/test_scenario_schedule.py backend/tests/test_load_loss.py` and passed 48 targeted tests in 9.90 s.
+- Historical matched UDP calibration completed all six trials with restoration. Current read-only lab checks found five containers with no data interfaces, no installed OSPF routes and no Full neighbors. Lab intervention readiness is blocked independently of GNNet training readiness.
+- Next gate: freeze an exposure-audited 25–50-node GNNet development/demo holdout, preserve larger official validation as a stress check, and predefine equal-budget comparisons for all four required GNNs. No training was launched.
+
 # Matched UDP calibration collection (2026-12-10)
 
 - Base `e3073c8`. GraphSAGE remains at stage/epoch/cursor 4/3/35, with 1,248,900 distinct paths. ChebNet remains at 2/2/197, with 921,300 distinct paths. Both covered 21,900 scenarios. Earlier delay and variance candidates scored .06135/.02107 MAE on disjoint development evaluation versus .06495/.02394 for the wider completed candidates. Falling online loss, oscillating validation and the replay LR/cohort sensitivity support holding the earlier selections. Architecture limits remain unresolved.

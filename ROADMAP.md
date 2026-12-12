@@ -1,5 +1,7 @@
 # Roadmap and acceptance gates
 
+The [pre-training audit](docs/PRETRAINING_AUDIT.md) records the current blockers, saved checkpoints and CPU budgets. Freeze a 25–50-node GNNet development/demo holdout and the matched four-architecture protocol before resuming fits.
+
 The [requirements traceability matrix](docs/REQUIREMENTS_TRACEABILITY.md) and [multi-target train census](docs/experiments/gnnet-targets/README.md) are the output-level gates. Reconcile the original proposal when available. Before exhaustive fits, prove exact restart of the archive-local optimizer pipeline and use measured full decode/feature/update throughput. Select target heads and architectures using fair development experiments, then attempt full eligible exposure. Freeze only after validity, coverage, stability and acceptance evidence.
 
 The [quality-driven campaign](docs/experiments/gnnet-campaign/quality.md) verified bias correction and automatic cohort advancement. The [per-target continuation](docs/experiments/gnnet-campaign/target-selection.md) added two disjoint equal-budget training cohorts. ChebNet variance cleared both cohorts and advanced separately from the original GraphSAGE run. The configured-load loss curve leads its bounded GNNet comparison. Single-FIFO port baselines need wider validation, and delivered throughput needs receiver-side measurements. Continue toward coverage and sufficiency before freezing the independent evaluation.
