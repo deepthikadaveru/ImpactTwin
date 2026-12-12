@@ -1,0 +1,794 @@
+{
+  "base_commit": "7c6a0aa",
+  "pinned_code_commit": "ac6585d8d12bacd317256ffbcde4bd84ea62ebd2",
+  "protocol_sha256": "e362d59ddfb3f034c47479742ae1a30c153faadec0ffebdfd1df4254e754a184",
+  "local_dataset": {
+    "train_archives": 4800,
+    "validation_archives": 312,
+    "train_files": 5424,
+    "validation_files": 1662,
+    "train_bytes": 7389687317,
+    "validation_bytes": 2814946532,
+    "inventory_sha256": "1b27a5d224a7b86f80f82d42ffb0524c668137baa7f6fc2b6363a4ee7a527874"
+  },
+  "upload": {
+    "file": "ImpactTwin-Kaggle-Setup-v2.zip",
+    "bytes": 2710798,
+    "sha256": "70da6b2187e88e8d2a2cfc0a9e841f2159417bc1bfae871d7ed1dd2060abe10c"
+  },
+  "seeds": {
+    "seed-20261212": {
+      "stage": 2,
+      "epoch": 1,
+      "cursor": 147,
+      "unique_paths": 394200,
+      "unique_scenarios": 5550,
+      "path_exposures": 394200,
+      "routing_pairs": 408,
+      "archive_identities": 222,
+      "archive_visits": 657,
+      "completed_stages": 2,
+      "config": {
+        "quotas": [
+          3,
+          9,
+          37,
+          146,
+          400,
+          794
+        ],
+        "epochs": 4,
+        "paths_per_scenario": 24,
+        "sampling_seed": 20261212,
+        "initialization_seed": 20261212,
+        "hidden": 16,
+        "threads": 2,
+        "schema": 1,
+        "inventory": "6bc614df25062e48ee0460a4bed06eaaf1816adacc627dedeef9395cdeb7de88",
+        "manifest": "1a465b0697c0f65c071218bc91a5d637ed48344eda90db4369d01e0b749883fc",
+        "torch": "2.15.0+cpu",
+        "limits": {
+          "overall_mae_ratio": 0.92,
+          "bias_to_baseline_mae": 0.7,
+          "p95_ratio": 1.12,
+          "stress_mae_ratio": 1.12,
+          "drop_balanced_mae_ratio": 0.98,
+          "minimum_group_paths": 20
+        },
+        "patience": 3,
+        "min_delta": 0.005,
+        "candidates": [
+          "GraphSAGE",
+          "ChebNet",
+          "ResGatedGCN",
+          "GraphTransformer"
+        ],
+        "optimizer_lr": 0.003,
+        "scheduler_factor": 0.5,
+        "comparison_plan": "e362d59ddfb3f034c47479742ae1a30c153faadec0ffebdfd1df4254e754a184"
+      },
+      "normalization": {
+        "x_mean": [
+          9.875910758972168,
+          0.5288718342781067,
+          0.02666666731238365,
+          0.02666666731238365,
+          0.09042222052812576,
+          6.208530902862549,
+          6.908754825592041,
+          3.410037040710449,
+          4.937955379486084,
+          4.937955379486084,
+          11.942482948303223,
+          11.942482948303223,
+          10.718916893005371,
+          10.718661308288574,
+          0.5019031167030334,
+          10.286661148071289,
+          0.4483911693096161,
+          -0.8643666505813599
+        ],
+        "x_scale": [
+          4.058010101318359,
+          0.21421533823013306,
+          0.16110728681087494,
+          0.16110728681087494,
+          0.28678572177886963,
+          0.7176341414451599,
+          9.999999747378752e-06,
+          0.82200026512146,
+          2.0290050506591797,
+          2.0290050506591797,
+          0.5971447825431824,
+          0.5971447825431824,
+          0.7058520317077637,
+          0.7059085965156555,
+          0.23255111277103424,
+          0.3604140281677246,
+          0.23283301293849945,
+          0.44631507992744446
+        ],
+        "y_mean": [
+          0.12959466874599457,
+          0.013270272873342037,
+          0.019290680065751076
+        ],
+        "y_scale": [
+          0.12132717669010162,
+          0.03947213664650917,
+          0.03793180733919144
+        ],
+        "raw_mean": [
+          0.14842566847801208,
+          0.014265566132962704,
+          0.0016639705281704664
+        ],
+        "raw_median": [
+          0.10504050552845001,
+          0.004413499962538481,
+          0.0
+        ],
+        "positive_rate": 0.08222222328186035
+      },
+      "cpu_rng_bytes": 5056,
+      "cuda_rng_present": false,
+      "summary_matches_checkpoint": true,
+      "arms": {
+        "GraphSAGE": {
+          "updates": 16425,
+          "optimizer_parameter_states": 12,
+          "learning_rate": 0.003,
+          "scheduler_last_epoch": 9,
+          "ongoing_epoch_updates": 3675,
+          "partial_curve_epochs": 1,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-GraphSAGE.pt",
+              "core_mae": {
+                "delay": 0.03329716622829437,
+                "delay_variance": 0.007395882625132799,
+                "drop_fraction": 0.0010421373881399632
+              }
+            },
+            {
+              "epoch": 3,
+              "updates": 5850,
+              "unique_paths_at_selection": 140400,
+              "path_exposures_at_selection": 140400,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-GraphSAGE.pt",
+              "core_mae": {
+                "delay": 0.027195164933800697,
+                "delay_variance": 0.005738088861107826,
+                "drop_fraction": 0.0006535968277603388
+              }
+            }
+          ]
+        },
+        "ChebNet": {
+          "updates": 16425,
+          "optimizer_parameter_states": 12,
+          "learning_rate": 0.0015,
+          "scheduler_last_epoch": 9,
+          "ongoing_epoch_updates": 3675,
+          "partial_curve_epochs": 1,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-ChebNet.pt",
+              "core_mae": {
+                "delay": 0.03699414059519768,
+                "delay_variance": 0.007498557213693857,
+                "drop_fraction": 0.0008584928582422435
+              }
+            },
+            {
+              "epoch": 2,
+              "updates": 4500,
+              "unique_paths_at_selection": 108000,
+              "path_exposures_at_selection": 108000,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-ChebNet.pt",
+              "core_mae": {
+                "delay": 0.02926056645810604,
+                "delay_variance": 0.006230317056179047,
+                "drop_fraction": 0.0007697729161009192
+              }
+            }
+          ]
+        },
+        "ResGatedGCN": {
+          "updates": 16425,
+          "optimizer_parameter_states": 28,
+          "learning_rate": 0.003,
+          "scheduler_last_epoch": 9,
+          "ongoing_epoch_updates": 3675,
+          "partial_curve_epochs": 1,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-ResGatedGCN.pt",
+              "core_mae": {
+                "delay": 0.03591497614979744,
+                "delay_variance": 0.007594803813844919,
+                "drop_fraction": 0.0007551047019660473
+              }
+            },
+            {
+              "epoch": 4,
+              "updates": 7200,
+              "unique_paths_at_selection": 172800,
+              "path_exposures_at_selection": 172800,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-ResGatedGCN.pt",
+              "core_mae": {
+                "delay": 0.025418344885110855,
+                "delay_variance": 0.005513484124094248,
+                "drop_fraction": 0.000622131337877363
+              }
+            }
+          ]
+        },
+        "GraphTransformer": {
+          "updates": 16425,
+          "optimizer_parameter_states": 28,
+          "learning_rate": 0.0015,
+          "scheduler_last_epoch": 9,
+          "ongoing_epoch_updates": 3675,
+          "partial_curve_epochs": 1,
+          "selected": [
+            {
+              "epoch": 2,
+              "updates": 900,
+              "unique_paths_at_selection": 21600,
+              "path_exposures_at_selection": 21600,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-GraphTransformer.pt",
+              "core_mae": {
+                "delay": 0.038338132202625275,
+                "delay_variance": 0.008628979325294495,
+                "drop_fraction": 0.0010257079266011715
+              }
+            },
+            {
+              "epoch": 3,
+              "updates": 5850,
+              "unique_paths_at_selection": 140400,
+              "path_exposures_at_selection": 140400,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-GraphTransformer.pt",
+              "core_mae": {
+                "delay": 0.029361221939325333,
+                "delay_variance": 0.005957936402410269,
+                "drop_fraction": 0.0007737741689197719
+              }
+            }
+          ]
+        }
+      }
+    },
+    "seed-20261214": {
+      "stage": 2,
+      "epoch": 0,
+      "cursor": 0,
+      "unique_paths": 172800,
+      "unique_scenarios": 1350,
+      "path_exposures": 172800,
+      "routing_pairs": 391,
+      "archive_identities": 54,
+      "archive_visits": 288,
+      "completed_stages": 2,
+      "config": {
+        "quotas": [
+          3,
+          9,
+          37,
+          146,
+          400,
+          794
+        ],
+        "epochs": 4,
+        "paths_per_scenario": 24,
+        "sampling_seed": 20261212,
+        "initialization_seed": 20261214,
+        "hidden": 16,
+        "threads": 2,
+        "schema": 1,
+        "inventory": "6bc614df25062e48ee0460a4bed06eaaf1816adacc627dedeef9395cdeb7de88",
+        "manifest": "1a465b0697c0f65c071218bc91a5d637ed48344eda90db4369d01e0b749883fc",
+        "torch": "2.15.0+cpu",
+        "limits": {
+          "overall_mae_ratio": 0.92,
+          "bias_to_baseline_mae": 0.7,
+          "p95_ratio": 1.12,
+          "stress_mae_ratio": 1.12,
+          "drop_balanced_mae_ratio": 0.98,
+          "minimum_group_paths": 20
+        },
+        "patience": 3,
+        "min_delta": 0.005,
+        "candidates": [
+          "GraphSAGE",
+          "ChebNet",
+          "ResGatedGCN",
+          "GraphTransformer"
+        ],
+        "optimizer_lr": 0.003,
+        "scheduler_factor": 0.5,
+        "comparison_plan": "e362d59ddfb3f034c47479742ae1a30c153faadec0ffebdfd1df4254e754a184"
+      },
+      "normalization": {
+        "x_mean": [
+          9.875910758972168,
+          0.5288718342781067,
+          0.02666666731238365,
+          0.02666666731238365,
+          0.09042222052812576,
+          6.208530902862549,
+          6.908754825592041,
+          3.410037040710449,
+          4.937955379486084,
+          4.937955379486084,
+          11.942482948303223,
+          11.942482948303223,
+          10.718916893005371,
+          10.718661308288574,
+          0.5019031167030334,
+          10.286661148071289,
+          0.4483911693096161,
+          -0.8643666505813599
+        ],
+        "x_scale": [
+          4.058010101318359,
+          0.21421533823013306,
+          0.16110728681087494,
+          0.16110728681087494,
+          0.28678572177886963,
+          0.7176341414451599,
+          9.999999747378752e-06,
+          0.82200026512146,
+          2.0290050506591797,
+          2.0290050506591797,
+          0.5971447825431824,
+          0.5971447825431824,
+          0.7058520317077637,
+          0.7059085965156555,
+          0.23255111277103424,
+          0.3604140281677246,
+          0.23283301293849945,
+          0.44631507992744446
+        ],
+        "y_mean": [
+          0.12959466874599457,
+          0.013270272873342037,
+          0.019290680065751076
+        ],
+        "y_scale": [
+          0.12132717669010162,
+          0.03947213664650917,
+          0.03793180733919144
+        ],
+        "raw_mean": [
+          0.14842566847801208,
+          0.014265566132962704,
+          0.0016639705281704664
+        ],
+        "raw_median": [
+          0.10504050552845001,
+          0.004413499962538481,
+          0.0
+        ],
+        "positive_rate": 0.08222222328186035
+      },
+      "cpu_rng_bytes": 5056,
+      "cuda_rng_present": false,
+      "summary_matches_checkpoint": true,
+      "arms": {
+        "GraphSAGE": {
+          "updates": 7200,
+          "optimizer_parameter_states": 12,
+          "learning_rate": 0.003,
+          "scheduler_last_epoch": 8,
+          "ongoing_epoch_updates": 0,
+          "partial_curve_epochs": 0,
+          "selected": [
+            {
+              "epoch": 3,
+              "updates": 1350,
+              "unique_paths_at_selection": 32400,
+              "path_exposures_at_selection": 32400,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-GraphSAGE.pt",
+              "core_mae": {
+                "delay": 0.03328441455960274,
+                "delay_variance": 0.007790414150804281,
+                "drop_fraction": 0.0008225820492953062
+              }
+            },
+            {
+              "epoch": 3,
+              "updates": 5850,
+              "unique_paths_at_selection": 140400,
+              "path_exposures_at_selection": 140400,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-GraphSAGE.pt",
+              "core_mae": {
+                "delay": 0.024347525089979172,
+                "delay_variance": 0.005535963457077742,
+                "drop_fraction": 0.0008423349936492741
+              }
+            }
+          ]
+        },
+        "ChebNet": {
+          "updates": 7200,
+          "optimizer_parameter_states": 12,
+          "learning_rate": 0.00075,
+          "scheduler_last_epoch": 8,
+          "ongoing_epoch_updates": 0,
+          "partial_curve_epochs": 0,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-ChebNet.pt",
+              "core_mae": {
+                "delay": 0.04046257957816124,
+                "delay_variance": 0.008421260863542557,
+                "drop_fraction": 0.001214712392538786
+              }
+            },
+            {
+              "epoch": 2,
+              "updates": 4500,
+              "unique_paths_at_selection": 108000,
+              "path_exposures_at_selection": 108000,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-ChebNet.pt",
+              "core_mae": {
+                "delay": 0.029007771983742714,
+                "delay_variance": 0.005921865347772837,
+                "drop_fraction": 0.000754840555600822
+              }
+            }
+          ]
+        },
+        "ResGatedGCN": {
+          "updates": 7200,
+          "optimizer_parameter_states": 28,
+          "learning_rate": 0.0015,
+          "scheduler_last_epoch": 8,
+          "ongoing_epoch_updates": 0,
+          "partial_curve_epochs": 0,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-ResGatedGCN.pt",
+              "core_mae": {
+                "delay": 0.04165271669626236,
+                "delay_variance": 0.008533332496881485,
+                "drop_fraction": 0.0004462420765776187
+              }
+            },
+            {
+              "epoch": 3,
+              "updates": 5850,
+              "unique_paths_at_selection": 140400,
+              "path_exposures_at_selection": 140400,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-ResGatedGCN.pt",
+              "core_mae": {
+                "delay": 0.025939816609025,
+                "delay_variance": 0.005926122423261404,
+                "drop_fraction": 0.000437310547567904
+              }
+            }
+          ]
+        },
+        "GraphTransformer": {
+          "updates": 7200,
+          "optimizer_parameter_states": 28,
+          "learning_rate": 0.0015,
+          "scheduler_last_epoch": 8,
+          "ongoing_epoch_updates": 0,
+          "partial_curve_epochs": 0,
+          "selected": [
+            {
+              "epoch": 4,
+              "updates": 1800,
+              "unique_paths_at_selection": 43200,
+              "path_exposures_at_selection": 43200,
+              "scenarios_at_selection": 450,
+              "routing_pairs_at_selection": 265,
+              "stage": 0,
+              "file": "stage-0-GraphTransformer.pt",
+              "core_mae": {
+                "delay": 0.03630436211824417,
+                "delay_variance": 0.008128784596920013,
+                "drop_fraction": 0.0007892832509241998
+              }
+            },
+            {
+              "epoch": 1,
+              "updates": 3150,
+              "unique_paths_at_selection": 75600,
+              "path_exposures_at_selection": 75600,
+              "scenarios_at_selection": 1350,
+              "routing_pairs_at_selection": 391,
+              "stage": 1,
+              "file": "stage-1-GraphTransformer.pt",
+              "core_mae": {
+                "delay": 0.02602698653936386,
+                "delay_variance": 0.005771163385361433,
+                "drop_fraction": 0.0005652913823723793
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bundle_file_identities": [
+    {
+      "path": "benchmarks/cpu-profile.json",
+      "bytes": 1957,
+      "sha256": "80bc9b053905ed1550b3fcf2dffd4da94c07ad7034ac9abfa95ab4ee9f0e1276"
+    },
+    {
+      "path": "development.json.gz",
+      "bytes": 12275,
+      "sha256": "1a465b0697c0f65c071218bc91a5d637ed48344eda90db4369d01e0b749883fc"
+    },
+    {
+      "path": "final-protocol.json.gz",
+      "bytes": 22677,
+      "sha256": "e362d59ddfb3f034c47479742ae1a30c153faadec0ffebdfd1df4254e754a184"
+    },
+    {
+      "path": "gnnet-data-manifest.json",
+      "bytes": 1500308,
+      "sha256": "1b27a5d224a7b86f80f82d42ffb0524c668137baa7f6fc2b6363a4ee7a527874"
+    },
+    {
+      "path": "seed-20261212/progress.pt",
+      "bytes": 995245,
+      "sha256": "d93cf47da0620bce0e7085a56e41607392f5548cc5cb464720dcef16f9336569"
+    },
+    {
+      "path": "seed-20261212/stage-0-ChebNet.pt",
+      "bytes": 16626,
+      "sha256": "c791bfc9c75d188e452a1d9930b4fe9a71e57668d5f6c71e66898a6be6d1da36"
+    },
+    {
+      "path": "seed-20261212/stage-0-GraphSAGE.pt",
+      "bytes": 14628,
+      "sha256": "488397a0925116e68300e8c58b2e3c23ce814a5286220bd955ce12e53490fde7"
+    },
+    {
+      "path": "seed-20261212/stage-0-GraphTransformer.pt",
+      "bytes": 53363,
+      "sha256": "7b857c4e3446fa55f01433844f7e862aa2d038dfc21389f009d5c9b2cdf9f40a"
+    },
+    {
+      "path": "seed-20261212/stage-0-ResGatedGCN.pt",
+      "bytes": 28326,
+      "sha256": "b23fea5f4d7140a43faa543ba89e4a06cd5871ea2a5139ce8436ce24f769cf6a"
+    },
+    {
+      "path": "seed-20261212/stage-1-ChebNet.pt",
+      "bytes": 16626,
+      "sha256": "8bd692123819b878be5485b651880d0b1c1cb9836584f23ae9062c6ba63fc997"
+    },
+    {
+      "path": "seed-20261212/stage-1-GraphSAGE.pt",
+      "bytes": 14628,
+      "sha256": "b95c5cadeb6708bc5ba5814e4ef1d51aeaeb238b50e8642c234119c072309b21"
+    },
+    {
+      "path": "seed-20261212/stage-1-GraphTransformer.pt",
+      "bytes": 53427,
+      "sha256": "c5b60d795af57d842263914adb854b178fea68060e0df47a8c76d4be84fa92fd"
+    },
+    {
+      "path": "seed-20261212/stage-1-ResGatedGCN.pt",
+      "bytes": 28390,
+      "sha256": "461776ab574c3bca586295378fc4df2ea388469a243021a385ccae6561cedf91"
+    },
+    {
+      "path": "seed-20261212/summary.json",
+      "bytes": 2481318,
+      "sha256": "686ead9db9b1e9028e4d589c49ce3b71d328a3032c9c5281c61b9f1c07adc915"
+    },
+    {
+      "path": "seed-20261212/worker.log",
+      "bytes": 1084,
+      "sha256": "337daea07eafab0e444b926891f9236131593c5f0544eedcb23bbcf0ccf161ab"
+    },
+    {
+      "path": "seed-20261214/progress.pt",
+      "bytes": 834877,
+      "sha256": "bcd943c5d7a0eef920981316c39d1bdb91a1dc1d83707c6dc19edf220e41168c"
+    },
+    {
+      "path": "seed-20261214/stage-0-ChebNet.pt",
+      "bytes": 16626,
+      "sha256": "6e41e06405123aab1fad224525b4d26efb3dcd748440968df808e7a2edcacf30"
+    },
+    {
+      "path": "seed-20261214/stage-0-GraphSAGE.pt",
+      "bytes": 14628,
+      "sha256": "b0a762a900b233348691b20dde27901c0a1e18b18ee36a2c06428a3d2570358b"
+    },
+    {
+      "path": "seed-20261214/stage-0-GraphTransformer.pt",
+      "bytes": 53363,
+      "sha256": "c8edf94f75ea7e7e895f13bb900527ebd76b912144df17dc2c6f36873ae5e3ba"
+    },
+    {
+      "path": "seed-20261214/stage-0-ResGatedGCN.pt",
+      "bytes": 28326,
+      "sha256": "0d2bbce71538d5f9c260c4858c2e8016fc6b04fb0954b596a31c8ddac1e29f88"
+    },
+    {
+      "path": "seed-20261214/stage-1-ChebNet.pt",
+      "bytes": 16626,
+      "sha256": "17b9715e7811c977521c236fb5bbb9519ab19ae4ba2a07024eeeb09697355a4e"
+    },
+    {
+      "path": "seed-20261214/stage-1-GraphSAGE.pt",
+      "bytes": 14628,
+      "sha256": "a253f67606118698f7c226ad118e5f65a20d11a68ea5be33d0fbfa5f999db3c1"
+    },
+    {
+      "path": "seed-20261214/stage-1-GraphTransformer.pt",
+      "bytes": 53427,
+      "sha256": "54625450e7ac95486ce7551d87c05e4d9c443f72c127dece5412f36b58f3cbfb"
+    },
+    {
+      "path": "seed-20261214/stage-1-ResGatedGCN.pt",
+      "bytes": 28390,
+      "sha256": "261f8339fb2fbd15b21b1c406a8ed55f92456a4e2d2842378d7a2085e0259ee9"
+    },
+    {
+      "path": "seed-20261214/summary.json",
+      "bytes": 2295939,
+      "sha256": "ee83b9609e34c1849925452bbe0a3b6134f30db0cccd65f99e52ab247032fde1"
+    },
+    {
+      "path": "seed-20261214/worker.log",
+      "bytes": 963,
+      "sha256": "dbe0be29ad901210a3018e18e9d35b7a8a168567ae1add4439eb974589b11350"
+    },
+    {
+      "path": "supervisor.log",
+      "bytes": 3885,
+      "sha256": "70ff48a579b45be495391cf2a91cbccfc4d436e2d7fa13b1656300d47dcbc3d2"
+    }
+  ],
+  "packaged_cpu_profile": {
+    "protocol_sha256": "e362d59ddfb3f034c47479742ae1a30c153faadec0ffebdfd1df4254e754a184",
+    "source_progress_sha256": "d93cf47da0620bce0e7085a56e41607392f5548cc5cb464720dcef16f9336569",
+    "runtime": {
+      "device": "cpu",
+      "platform": "Windows",
+      "python": "3.11.6",
+      "torch": "2.15.0+cpu",
+      "cuda": null
+    },
+    "seed": 20261212,
+    "position": {
+      "stage": 2,
+      "epoch": 1,
+      "cursor": 147
+    },
+    "options": {
+      "prefetch_workers": 0,
+      "pin_memory": false,
+      "synchronized_phase_timing": true,
+      "batch_paths": 24
+    },
+    "archives": [
+      "25/results_25_400-2000_14550_14574.tar.gz"
+    ],
+    "scenarios": 25,
+    "presentations_per_arm": 600,
+    "seconds": 0.6583052002824843,
+    "paths_per_second_per_arm": 911.4313539412038,
+    "scenarios_per_second": 37.97630641421682,
+    "process_cpu_percent_of_one_core": 133.9533324819014,
+    "selection_preparation_seconds": 1.412164700217545,
+    "selection_evaluation_seconds": 0.2376107000745833,
+    "phase_seconds": {
+      "archive_decode_seconds": 0.2082829000428319,
+      "feature_seconds": 0.07766840001568198,
+      "transfer_seconds": 0.00039999885484576225,
+      "forward_seconds": 0.12926080031320453,
+      "backward_seconds": 0.1405359017662704,
+      "optimizer_seconds": 0.0655936012044549,
+      "checkpoint_serialization_seconds": 0.00728559959679842
+    },
+    "architectures": {
+      "GraphSAGE": {
+        "updates": 25,
+        "maximum_prediction_difference": 0.0,
+        "loss": 0.7167580723762512
+      },
+      "ChebNet": {
+        "updates": 25,
+        "maximum_prediction_difference": 0.0,
+        "loss": 0.9322643876075745
+      },
+      "ResGatedGCN": {
+        "updates": 25,
+        "maximum_prediction_difference": 0.0,
+        "loss": 0.7199795246124268
+      },
+      "GraphTransformer": {
+        "updates": 25,
+        "maximum_prediction_difference": 0.0,
+        "loss": 0.4569588005542755
+      }
+    },
+    "resources": {
+      "peak_ram_bytes": 489041920
+    },
+    "restored_optimizer_scheduler_and_rng": true
+  },
+  "kaggle_cuda_verification": "pending",
+  "packaged_cpu_profile_code_commit": "ac6585d8d12bacd317256ffbcde4bd84ea62ebd2",
+  "official_download_probe": {
+    "bytes_requested_per_split": 65536,
+    "http_status": 206,
+    "train_total_bytes": 7383491386,
+    "validation_total_bytes": 2288046324,
+    "format": "tar.gz"
+  }
+}
