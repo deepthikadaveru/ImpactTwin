@@ -28,3 +28,14 @@ The objective is to estimate changes in network behavior under proposed configur
 | Additional deployment/dashboard polish | C | Product priorities and UI/hosting requirements. | Beyond this evidence milestone. | Agreed supported workflows and accessibility tests. |
 
 The [per-target protocol](experiments/gnnet-campaign/target-selection.md#acceptance-thresholds-before-final-evaluation) defines relative numerical acceptance gates and the rule for deriving application tolerances from service margins and sham variability. Concrete SLA margins and compatible laboratory measurements remain pending. Functional equalities and range constraints above are concrete acceptance conditions.
+
+## GNNet workspace evidence (2026-12-12)
+
+| Requirement | Current coverage | Remaining acceptance |
+|---|---|---|
+| Graph, routes and reachability | Archived route playback, directed topology reachability and configured traffic matrices reuse the selected endpoints. Physical bridge and articulation summaries use the undirected projection. | Independent operator verification, deeper routing and dependency evidence, and project-scoped FRR route agreement. |
+| Affected components and capacity | Directed offered-load change, affected flow list and per-flow bottleneck changes through the revision-bound API. | Additional intervention types, service dependencies, persistent named alternatives and application-specific SLA handling. |
+| Prediction and deltas | Network and selected-flow estimates of delay, delay variance and loss per checkpoint on compatible curated GNNet configurations. Longer routes abstain. | Qualified per-target evidence, confidence and uncertainty acceptance, larger budgets, and paired lab evidence. Port and queue outputs and receiver goodput are open. |
+| Provenance and reproducibility | Guided, Advanced and Research share the revision context. The JSON review captures calculations, named session alternatives, requested estimates and checkpoint hashes. | Persistent review identity, project-scoped measured evidence and report presentation. |
+
+The [product tracker](PRODUCT_IMPLEMENTATION_TRACKER.md) maps the workflow to both product specifications.

@@ -23,7 +23,7 @@ from ..studio_models import (
 )
 from .exact_network import compare_networks
 from .gnnet_examples import DESCRIPTION, EXAMPLES, analyze_gnnet, directed_capacities, load_example, source_root
-from .gnnet_forecast import forecast
+from .gnnet_forecast import InferenceUnavailable, forecast
 from .planner import baseline as lab_baseline
 from .studio_lab import bundle_zip, plan_bundle
 from .topology import PATH
@@ -368,18 +368,28 @@ def gnnet_capacity_review(project_id: str, payload: GnnetProposal, db: Session =
             "affected_flows": affected, "routing": "explicit_routes_preserved"}
 
 
-@router.post("/{project_id}/gnnet-forecast")
-def gnnet_forecast(project_id: str, payload: GnnetForecast, db: Session = Depends(get_db)):
-    document = gnnet_snapshot(db, project_id, payload.revision)
+def gnnet_prediction(document, project_id, payload, *, network=False):
     try:
-        outputs = forecast(document, payload)
+        outputs = forecast(document, payload, network=network)
+    except InferenceUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
     except (RuntimeError, OSError) as exc:
         raise HTTPException(503, "Provisional model snapshots or local inference capacity are unavailable.") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"status": "provisional_research", "project_id": project_id,
             "source_configuration_sha256": document.provenance.configuration_sha256,
-            "proposal": payload, "outputs": outputs}
+            "proposal": payload} | (outputs if network else {"outputs": outputs})
+
+
+@router.post("/{project_id}/gnnet-forecast")
+def gnnet_forecast(project_id: str, payload: GnnetForecast, db: Session = Depends(get_db)):
+    return gnnet_prediction(gnnet_snapshot(db, project_id, payload.revision), project_id, payload)
+
+
+@router.post("/{project_id}/gnnet-network-forecast")
+def gnnet_network_forecast(project_id: str, payload: GnnetProposal, db: Session = Depends(get_db)):
+    return gnnet_prediction(gnnet_snapshot(db, project_id, payload.revision), project_id, payload, network=True)
 
 
 @router.post("/tools/address")

@@ -16,6 +16,12 @@ from .gnnet_examples import EXAMPLES, RESERVATION, load_example, source_root
 ARCHITECTURES = ("GraphSAGE", "ChebNet", "ResGatedGCN", "GraphTransformer")
 RUN = "gnnet-final-comparison/seed-20261212"
 INFERENCE = Lock()
+BATCH_SIZE = 24
+MAX_FITTED_HOPS = 6
+
+
+class InferenceUnavailable(RuntimeError):
+    """A local resource limit prevented inference."""
 
 
 def safe_headroom():
@@ -47,26 +53,33 @@ def registry(root):
     return models
 
 
-def forecast(document, proposal):
+def forecast(document, proposal, *, network=False):
     if not INFERENCE.acquire(blocking=False):
-        raise RuntimeError("Another local GNNet review is running.")
+        raise InferenceUnavailable("Another local GNNet review is running.")
     try:
-        return _forecast(document, proposal)
+        return _forecast(document, proposal, network)
     finally:
         INFERENCE.release()
 
 
-def _forecast(document, proposal):
+def _forecast(document, proposal, network):
     if not safe_headroom():
-        raise RuntimeError("Provisional inference is paused because laptop memory headroom is low.")
+        raise InferenceUnavailable("Provisional inference requires at least 1.5 GiB of available laptop memory.")
     curated = next((key for key, (_, _, row, scenario) in EXAMPLES.items()
                     if document.provenance.row == row and document.provenance.scenario == scenario), None)
     if curated is None or document != load_example(source_root(), curated):
         raise ValueError("Provisional inference requires an unchanged curated configuration or exact copy.")
-    flow = next((row for row in document.flows if row.route[0] == proposal.flow_source
-                 and row.route[-1] == proposal.flow_target and row.offered_rate > 0), None)
-    if flow is None:
-        raise ValueError("Select an active archived flow.")
+    active = [flow for flow in document.flows if flow.offered_rate > 0]
+    if network:
+        candidates = active
+    else:
+        candidates = [flow for flow in active if (flow.route[0], flow.route[-1])
+                      == (proposal.flow_source, proposal.flow_target)]
+        if not candidates:
+            raise ValueError("Select an active archived flow.")
+    supported = [flow for flow in candidates if len(flow.route) - 1 <= MAX_FITTED_HOPS]
+    if not supported or not 10_000 <= proposal.bandwidth <= 100_000:
+        raise ValueError("The requested routes or proposed capacity fall outside the fitted GNNet envelope.")
     graph = nx.DiGraph()
     graph.add_nodes_from(int(node.id) for node in document.nodes)
     for link in document.links:
@@ -84,31 +97,39 @@ def _forecast(document, proposal):
         raise ValueError("Select an existing directed connection.")
     proposed = graph.copy()
     proposed.edges[link]["bandwidth"] = proposal.bandwidth
-    pairs = [(int(flow.route[0]), int(flow.route[-1]), flow.offered_rate, flow.packet_size)]
-    hops = list(zip(map(int, flow.route), map(int, flow.route[1:])))
-    if len(hops) > 6 or not 10_000 <= proposal.bandwidth <= 100_000:
-        raise ValueError("The selected path or proposed capacity falls outside the fitted GNNet envelope.")
+    pairs = [(int(flow.route[0]), int(flow.route[-1]), flow.offered_rate, flow.packet_size) for flow in supported]
 
     import torch
     from ..gnn.campaign import TARGETS, configuration_batch
     from ..gnn.campaign_quality import decode, standardized
 
-    batches = []
+    states = []
     for state in (graph, proposed):
         shared = _scenario_load(state, routes, traffic)
         # Shared per-node summaries can change even for a flow on a different link.
         if max(shared[1][edge] / cap for edge, cap in shared[0].items()) > 2.267106:
             raise ValueError("At least one directed link exceeds the observed fitted load envelope.")
-        batches.append(configuration_batch(state, routes, shared, pairs))
-    results = []
+        states.append((state, shared))
+    models = registry(Path(settings.data_dir).resolve() / "processed")
+    results = [{"architecture": name, "checkpoint_sha256": digest, "flows": []} for name, _, _, digest in models]
     with torch.inference_mode():
-        for name, model, calibration, digest in registry(Path(settings.data_dir).resolve() / "processed"):
-            before, after = [decode(model(standardized(x, calibration), edges), calibration)[0].tolist()
-                             for x, edges in batches]
-            if not torch.isfinite(torch.tensor(before + after)).all():
-                raise RuntimeError("The checkpoint produced a nonfinite research estimate.")
-            results.append({"architecture": name, "checkpoint_sha256": digest, "targets": {
-                target: {"baseline": a, "proposed": b, "delta": b - a, "relative_delta": (b - a) / a if a else None}
-                for target, a, b in zip(TARGETS, before, after, strict=True)
-            }})
-    return results
+        for start in range(0, len(pairs), BATCH_SIZE):
+            if network and not safe_headroom():
+                raise InferenceUnavailable("Network inference paused on the 1.5 GiB available-memory safeguard.")
+            chunk = pairs[start:start + BATCH_SIZE]
+            batches = [configuration_batch(state, routes, shared, chunk) for state, shared in states]
+            for (_, model, calibration, _), result in zip(models, results, strict=True):
+                before, after = [decode(model(standardized(x, calibration), edges), calibration) for x, edges in batches]
+                if not (torch.isfinite(before).all() and torch.isfinite(after).all()):
+                    raise RuntimeError("The checkpoint produced a nonfinite research estimate.")
+                for (src, dst, _, _), baseline, proposal_values in zip(chunk, before.tolist(), after.tolist(), strict=True):
+                    result["flows"].append({"source": str(src), "target": str(dst), "targets": {
+                        target: {"baseline": a, "proposed": b, "delta": b - a, "relative_delta": (b - a) / a if a else None}
+                        for target, a, b in zip(TARGETS, baseline, proposal_values, strict=True)
+                    }})
+    if network:
+        return {"active_flows": len(active), "estimated_flows": len(supported),
+                "abstentions": [{"source": flow.route[0], "target": flow.route[-1], "hops": len(flow.route) - 1}
+                                for flow in candidates if len(flow.route) - 1 > MAX_FITTED_HOPS], "outputs": results}
+    return [{"architecture": result["architecture"], "checkpoint_sha256": result["checkpoint_sha256"],
+             "targets": result["flows"][0]["targets"]} for result in results]

@@ -21,6 +21,8 @@ export default function App() {
   const [evidenceError, setEvidenceError] = useState(false);
   const [topology, setTopology] = useState<Topology | null>(null);
   const [trial, setTrial] = useState<string>();
+  const [gnnetSelected, setGnnetSelected] = useState(false);
+  const [planRequest, setPlanRequest] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -39,13 +41,18 @@ export default function App() {
         <button className="admin-brand" onClick={() => navigate('Network Studio')}><Network size={22}/> ImpactTwin</button>
         <nav aria-label="Main navigation">
           {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
-            onClick={() => { setTrial(undefined); navigate(name); }}><Icon size={15}/>{name}</button>)}
+            onClick={() => {
+              setTrial(undefined);
+              if (name === 'Plan a change' && gnnetSelected) {
+                setPage('Network Studio'); setPlanRequest((request) => request + 1);
+              } else navigate(name);
+            }}><Icon size={15}/>{name}</button>)}
         </nav>
       </div>
     </header>
     <main className="admin-main">
       <div hidden={page !== 'Network Studio'}>
-        <Studio showLabPlanner={() => navigate('Plan a change')}/>
+        <Studio showLabPlanner={() => navigate('Plan a change')} onGnnetSelected={setGnnetSelected} planRequest={planRequest}/>
       </div>
       <div hidden={page !== 'Plan a change'}>
         <Planner evidence={evidence} evidenceError={evidenceError} showTrial={(key) => { setTrial(key); navigate('Lab evidence'); }}/>

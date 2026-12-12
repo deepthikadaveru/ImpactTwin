@@ -1,6 +1,6 @@
 # Roadmap and acceptance gates
 
-The [master product specification](docs/MASTER_PRODUCT_SPECIFICATION.md) remains authoritative. Follow the [implementation tracker](docs/PRODUCT_IMPLEMENTATION_TRACKER.md) for product status and evidence by milestone.
+The [master product specification](docs/MASTER_PRODUCT_SPECIFICATION.md) and [beginner-first UX brief](docs/UX_ACCEPTANCE_SPECIFICATION.md) define product acceptance. Follow the [implementation tracker](docs/PRODUCT_IMPLEMENTATION_TRACKER.md) for evidence by milestone. The next product slice is persisted alternatives, a synchronized comparison and evidence-bound reports. Model qualification and safe project-scoped lab validation have their own evidence gates.
 
 The [pre-training audit](docs/PRETRAINING_AUDIT.md) records the current blockers, saved checkpoints and CPU budgets. Freeze a 25–50-node GNNet development/demo holdout and the matched four-architecture protocol before resuming fits.
 

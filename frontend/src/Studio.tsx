@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { FolderPlus, Network, Plus, Route as RouteIcon, Save } from 'lucide-react';
 import { api } from './api';
 import StudioCanvas from './StudioCanvas';
 import StudioInspector, { TrafficEditor } from './StudioInspector';
 import StudioLabPlan from './StudioLabPlan';
 import NetworkLibrary from './NetworkLibrary';
-import GnnetWorkspace from './GnnetWorkspace';
 import { projectUrl, type Connection, type Device, type Project, type Revision, type Route, type Selection,
   type GnnetDocument, type Snapshot, type StudioDocument, type StudioReview } from './studioTypes';
 import './studio.css';
 
 type History = { past: StudioDocument[]; current: StudioDocument; future: StudioDocument[] };
+const GnnetWorkspace = lazy(() => import('./GnnetWorkspace'));
 const templates = ['blank', 'line', 'ring', 'star', 'tree', 'hierarchical', 'mesh'];
 const initial = (current: StudioDocument): History => ({ past: [], current, future: [] });
 const failure = (err: unknown) => err instanceof Error ? err.message : 'The request could not be completed.';
@@ -28,7 +28,9 @@ const nextPort = (links: Connection[], id: string) => {
   return 'eth' + i;
 };
 
-export default function Studio({ showLabPlanner }: { showLabPlanner: () => void }) {
+export default function Studio({ showLabPlanner, onGnnetSelected, planRequest }: {
+  showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number;
+}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [saved, setSaved] = useState<Snapshot | null>(null);
   const [history, setHistory] = useState<History | null>(null);
@@ -56,6 +58,8 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
   const dirty = saved?.document.format === 'impacttwin.network.v1' && (name !== saved.name || description !== saved.description
     || JSON.stringify(document) !== JSON.stringify(saved.document));
   const readOnly = !!(saved?.example || saved?.archived || busy);
+  const isGnnet = saved?.document.format === 'impacttwin.gnnet.v1';
+  useEffect(() => onGnnetSelected(isGnnet), [isGnnet, onGnnetSelected]);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -296,9 +300,10 @@ export default function Studio({ showLabPlanner }: { showLabPlanner: () => void 
               <button className="control" disabled={busy || confirmName !== saved.name} onClick={archive}>Archive project</button></>}
           </details>}
         </section>
-        <GnnetWorkspace key={saved.id + ':' + saved.loaded_revision} document={saved.document} project={saved.id} revision={saved.loaded_revision}
+        <Suspense fallback={<p role="status">Opening the GNNet workspace…</p>}><GnnetWorkspace key={saved.id + ':' + saved.loaded_revision} document={saved.document} project={saved.id} revision={saved.loaded_revision}
+          planRequest={planRequest}
           save={!readOnly && saved.revision === saved.loaded_revision ? saveGnnet : undefined}
-          exportReview={(value) => downloadJson('impacttwin-gnnet-review.json', value)}/>
+          exportReview={(value) => downloadJson('impacttwin-gnnet-review.json', value)}/></Suspense>
       </div>}
 
       {saved?.document.format === 'impacttwin.network.v1' && document && visibleDoc?.format === 'impacttwin.network.v1' && <>

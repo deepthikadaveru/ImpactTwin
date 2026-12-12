@@ -1,5 +1,17 @@
 # Product design and first integrated workspace
 
+## Guided GNNet workspace (2026-12-12)
+
+Open **Network Studio** and choose **Find a bottleneck**. Pick the endpoints of a flow in the lists or on the topology. The blue marker advances one router at a time along the archived route. Pause, step backward or restart to inspect how much capacity each next connection has and how many other flows share it. Playback speed controls the illustration.
+
+Use **Plan a change** with a GNNet example open to reach that example's connection inspector. **Inspect peak load** selects the direction carrying the highest offered load relative to its capacity. Change the capacity, then compare the two calculated load ratios against the 100% line. Keep named alternatives during the session or export them together with the revision, results and checkpoint hashes.
+
+**Advanced** links the traffic and directed topology reachability matrices to the same route selection. Its resilience view reports mutually reachable groups, physical bridges and articulation routers. **Research** exposes the archive and distinguishes configuration calculations, provisional checkpoint estimates and attached measurements. Each mode keeps the current project, route and comparison in memory.
+
+Network forecasts are opt-in and produced in 24-flow batches over active paths of at most six hops. Matching archived configurations and capacity and load gates restrict admissible proposals. Network means give each supported flow equal weight. Review the four architectures separately and inspect the largest estimated changes by flow. Qualified uncertainty, compatible GNNet laboratory measurements and operational acceptance remain pending.
+
+Explicit playback and stepping take inspiration from the trace controls in [Cisco Packet Tracer Simulation Mode](https://tutorials.ptnetacad.net/help/default/mode_simulation.htm). The [beginner-first brief](UX_ACCEPTANCE_SPECIFICATION.md) records the broader acceptance criteria.
+
 ## Network Studio (2026-12-10)
 
 The default workspace opens the verified example. The project explorer offers a blank design, templates and an import. Users edit on the canvas or in the inspector, compare a selected route with a saved revision, then save or export the comparison. A route that loses reachability and declared traffic at or above configured capacity receive evidence-based explanations. The example links to the existing administrator planner and its matching laboratory recordings. Read the [architecture audit and acceptance matrix](NETWORK_STUDIO_ROADMAP.md).
