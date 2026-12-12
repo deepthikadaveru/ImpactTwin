@@ -16,20 +16,26 @@ LOG_FEATURES = (5, 6, 10, 11, 12, 13, 15)
 _campaign_routes = lru_cache(maxsize=64)(_read_route_file)
 
 
+def configuration_batch(graph, routes, scenario, pairs):
+    features = []
+    for src, dst, rate, packet_size in pairs:
+        route = routes[src, dst]
+        base = _graph_features(graph, src, dst, route, rate, packet_size)
+        features.append(np.concatenate((base, _capacity_features(route, scenario)), axis=1))
+    x = np.stack(features)
+    x[..., LOG_FEATURES] = np.log1p(x[..., LOG_FEATURES])
+    edges = sorted(scenario[0])
+    return torch.from_numpy(x), torch.tensor(edges, dtype=torch.long).T.contiguous()
+
+
 def make_batch(meta, data, ordinals):
     graph = _topology(data["graph_path"])
     if data["override_path"] is not None:
         graph = _with_bandwidth_overrides(graph, data["override_path"])
     routes = _campaign_routes(data["route_path"], meta["n"])
     scenario = _scenario_load(graph, routes, data["traffic_rows"])
-    features = []
-    for ordinal in ordinals:
-        src, dst = divmod(int(data["index"][ordinal]), meta["n"])
-        route = routes[src, dst]
-        base = _graph_features(graph, src, dst, route, data["rate"][ordinal], data["packet_size"][ordinal])
-        features.append(np.concatenate((base, _capacity_features(route, scenario)), axis=1))
-    x = np.stack(features)
-    x[..., LOG_FEATURES] = np.log1p(x[..., LOG_FEATURES])
+    pairs = ((*divmod(int(data["index"][i]), meta["n"]), data["rate"][i], data["packet_size"][i]) for i in ordinals)
+    x, edges = configuration_batch(graph, routes, scenario, pairs)
     labels = data["target_rows"][list(ordinals)]
     generated, dropped = labels[:, 1], labels[:, 2]
     valid_drop = (np.isfinite(generated) & np.isfinite(dropped) & (generated > 0)
@@ -38,9 +44,7 @@ def make_batch(meta, data, ordinals):
     values = np.column_stack((labels[:, 3], labels[:, 10], drop))
     valid = np.isfinite(values) & (values >= 0)
     valid[:, 2] &= valid_drop
-    edges = sorted(scenario[0])
-    return (torch.from_numpy(x), torch.tensor(edges, dtype=torch.long).T.contiguous(),
-            torch.tensor(np.where(valid, values, 0), dtype=torch.float32), torch.from_numpy(valid))
+    return x, edges, torch.tensor(np.where(valid, values, 0), dtype=torch.float32), torch.from_numpy(valid)
 
 
 def make_model(hidden):

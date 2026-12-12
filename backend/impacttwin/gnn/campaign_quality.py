@@ -115,7 +115,7 @@ def forest_features(x):
                       (x * x[..., 2:3]).sum(1), (x * x[..., 3:4]).sum(1)), dim=1)
 
 
-def score(pred, y, valid, groups):
+def score(pred, y, valid, groups, *, detailed=False):
     delta = (pred - y).numpy()
     y, valid = y.numpy(), valid.numpy()
     if not np.isfinite(delta[valid]).all():
@@ -127,13 +127,24 @@ def score(pred, y, valid, groups):
         for col, target in enumerate(TARGETS):
             if group.startswith("drop:") and col != 2:
                 continue
-            errors = delta[mask & valid[:, col], col]
+            keep = mask & valid[:, col]
+            errors = delta[keep, col]
             if len(errors):
                 results[group][target] = {
                     "n": len(errors), "mae": float(np.abs(errors).mean()),
                     "rmse": float(np.sqrt(np.square(errors).mean())), "bias": float(errors.mean()),
                     "p95": float(np.quantile(np.abs(errors), .95)),
                 }
+                if detailed:
+                    actual = y[keep, col].astype(np.float64)
+                    residual = errors.astype(np.float64)
+                    total = np.square(actual - actual.mean()).sum()
+                    denominator = np.abs(actual).sum()
+                    results[group][target].update(
+                        median_ae=float(np.median(np.abs(residual))),
+                        r2=float(1 - np.square(residual).sum() / total) if total else None,
+                        wape=float(np.abs(residual).sum() / denominator) if denominator else None,
+                    )
     return results
 
 
@@ -145,7 +156,7 @@ LIMITS = {"overall_mae_ratio": .92, "bias_to_baseline_mae": .70, "p95_ratio": 1.
 SCALE_LIMITS = {"overall_mae_ratio": .95, "stress_mae_ratio": 1.10, "p95_ratio": 1.10}
 
 
-def assess(scores, mean_baseline, median_baseline, columns):
+def assess(scores, mean_baseline, median_baseline, columns, stress=STRESS):
     checks, objectives = {}, []
     for col in columns:
         name = TARGETS[col]
@@ -159,7 +170,7 @@ def assess(scores, mean_baseline, median_baseline, columns):
                  "bias": abs(actual["bias"]) <= LIMITS["bias_to_baseline_mae"] * reference,
                  "tail": actual["p95"] <= LIMITS["p95_ratio"] * mean_baseline["core"][name]["p95"]}
         stress_ratios = []
-        for group in STRESS:
+        for group in stress:
             row = scores.get(group, {}).get(name, {})
             baseline = mean_baseline.get(group, {}).get(name, {})
             supported = row.get("n", 0) >= LIMITS["minimum_group_paths"] and "mae" in baseline
@@ -178,14 +189,14 @@ def assess(scores, mean_baseline, median_baseline, columns):
     return float(np.mean(objectives)), checks
 
 
-def assess_scale(scores, forest, columns):
+def assess_scale(scores, forest, columns, stress=STRESS):
     checks = {}
     for column in columns:
         name = TARGETS[column]
         core, reference = scores["core"][name], forest["core"][name]
         tests = {"overall": core["mae"] <= SCALE_LIMITS["overall_mae_ratio"] * reference["mae"],
                  "tail": core["p95"] <= SCALE_LIMITS["p95_ratio"] * reference["p95"]}
-        for group in (*STRESS, *(("drop:positive", "drop:zero") if column == 2 else ())):
+        for group in (*stress, *(("drop:positive", "drop:zero") if column == 2 else ())):
             actual = scores.get(group, {}).get(name)
             expected = forest.get(group, {}).get(name)
             tests[group] = bool(actual and expected and actual["n"] >= LIMITS["minimum_group_paths"]

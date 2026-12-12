@@ -145,3 +145,55 @@ def test_interrupted_quality_campaign_preserves_progression(tmp_path, monkeypatc
     assert torch.equal(continuous["rng"], resumed["rng"])
     for key, value in continuous["arms"]["GraphSAGE:delay"]["model"].items():
         assert torch.equal(value, resumed["arms"]["GraphSAGE:delay"]["model"][key])
+
+
+def test_comparison_resumes_all_four_arms_with_equal_updates(tmp_path, monkeypatch):
+    import gzip
+    import json
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    import run_gnnet_quality_campaign as runner
+
+    root = tmp_path / "train"
+    root.mkdir()
+    archives = [root / f"archive-{i}" for i in range(4)]
+    for archive in archives:
+        archive.touch()
+    plan = tmp_path / "plan.json.gz"
+    plan.write_bytes(gzip.compress(json.dumps({
+        "archives": {role: [archives[i].name] for i, role in enumerate(("selection", "calibration", "evaluation"))},
+        "groups": {"selection": {}}, "quotas": [1], "epochs": 4, "sampling_seed": 7,
+        "initialization_seeds": [8, 9], "profile": {"choice": {"threads": 1, "paths_per_scenario": 3}},
+    }).encode()))
+    dev_manifest = tmp_path / "official-dev.json.gz"
+    dev_manifest.touch()
+    batch = sample()
+    groups = dict.fromkeys((*runner.IN_DOMAIN_STRESS, "core"), np.ones(3, dtype=bool))
+    monkeypatch.setattr(runner, "training_inventory", lambda _: (root, archives))
+    monkeypatch.setattr(runner, "load_evaluation", lambda *_: ([batch], groups, 1))
+    monkeypatch.setattr(runner, "sanity", lambda *_: {"passed": True})
+    monkeypatch.setattr(runner, "host_available_bytes", lambda: 2**32)
+
+    def archive_batches(path, *args):
+        assert path == archives[-1]
+        yield {"structure": "s", "routing": "r", "eligible": 50}, batch
+
+    monkeypatch.setattr(runner, "visit_archive", archive_batches)
+
+    def invoke(out, *options):
+        monkeypatch.setattr(sys, "argv", ["comparison", "--out", str(out), "--manifest", str(dev_manifest),
+                                          "--comparison-plan", str(plan), "--quotas", "1", "--epochs", "4",
+                                          "--paths-per-scenario", "3", "--sampling-seed", "7",
+                                          "--initialization-seed", "8", "--stop-after-stage", "1", *options])
+        runner.main()
+        return torch.load(out / "progress.pt", weights_only=True)
+
+    uninterrupted = invoke(tmp_path / "full")
+    paused = invoke(tmp_path / "resume", "--pause-after-archives", "1")
+    assert paused["stage"] == 0 and paused["cursor"] == 1
+    resumed = invoke(tmp_path / "resume")
+    assert set(resumed["arms"]) == set(MODEL_REGISTRY)
+    for name, arm in uninterrupted["arms"].items():
+        assert arm["updates"] == resumed["arms"][name]["updates"] == 4
+        for key, weights in arm["model"].items():
+            assert torch.equal(weights, resumed["arms"][name]["model"][key])

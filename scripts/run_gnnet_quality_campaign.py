@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 from contextlib import contextmanager
+import ctypes
 from dataclasses import asdict
 from hashlib import sha256
 import gzip
@@ -36,6 +37,23 @@ MATCHED_CANDIDATES = {f"{arch}:{TARGETS[i]}": (arch, (i,))
                       for arch in (*MODEL_REGISTRY, "RouteGRU") for i in (0, 1)}
 PATIENCE = 3
 MIN_DELTA = .005
+IN_DOMAIN_STRESS = ("at_or_above_capacity", "long_train_routes")
+
+
+def read_comparison_plan(path):
+    with gzip.open(path, "rt", encoding="utf-8") as plan:
+        return json.load(plan)
+
+
+def host_available_bytes():
+    if os.name != "nt":
+        return None
+    # MEMORYSTATUSEX starts with two DWORDs, followed by seven 64-bit values.
+    status = (ctypes.c_uint64 * 8)()
+    status[0] = ctypes.sizeof(status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise OSError("Could not read host memory headroom")
+    return status[2]
 
 
 def publish_atomic(temporary, destination):
@@ -82,15 +100,21 @@ def visit_archive(archive, root, visit, quota, seed):
 def load_development(data_root, manifest_file):
     with gzip.open(manifest_file, "rt", encoding="utf-8") as source:
         manifest = json.load(source)
-    if manifest["split"] != "validation":
+    return load_evaluation(data_root, manifest, "validation")
+
+
+def load_evaluation(data_root, manifest, split, allowed_archives=None):
+    if manifest["split"] != split or split not in ("train", "validation"):
         raise ValueError("Expected a fixed official validation manifest")
     requests = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     for group, records in manifest["groups"].items():
         for identity, index in records:
             archive, row, _ = identity.rsplit(":", 2)
             requests[archive][int(row)][(identity, index)].add(group)
-    root = data_root / "gnnet-ch21-dataset-validation"
-    inventory = {p.relative_to(root).as_posix(): p for p in root.glob("*/*/results_*.tar.gz")}
+    root = data_root / ("gnnet-ch21-dataset-" + split)
+    inventory = {p.relative_to(root).as_posix(): p for p in root.rglob("results_*.tar.gz")}
+    if allowed_archives is not None and not requests.keys() <= set(allowed_archives):
+        raise ValueError("Evaluation request outside its reserved archives")
     features, tags, identities = [], [], set()
     for archive, rows in sorted(requests.items()):
         for meta, data in iter_archive(inventory[archive], root, set(rows), training_inputs=True):
@@ -109,6 +133,8 @@ def load_development(data_root, manifest_file):
                     "combined", f"setting:{archive.split('/')[0]}", f"nodes:{meta['n']}",
                     f"hops:{data['hops'][rank]}", f"load:{np.searchsorted([.5, .8, 1], load, side='right')}",
                 })
+                if split == "train":
+                    tags[-1].add(f"archive:{archive}")
     if len(tags) != manifest["records"]:
         raise ValueError("Missed frozen development paths")
     groups = {name: torch.tensor([name in row for row in tags]).numpy() for name in set().union(*tags)}
@@ -191,7 +217,7 @@ def diagnose(batches, calibration, hidden, seed):
     }
 
 
-def train_baselines(fit, dev, calibration, y, valid, groups, seed):
+def train_baselines(fit, dev, calibration, y, valid, groups, seed, *, detailed=False):
     x_fit = torch.cat([forest_features(b[0]) for b in fit]).numpy()
     y_fit = torch.cat([b[2] for b in fit]).numpy()
     masks = torch.cat([b[3] for b in fit]).numpy()
@@ -203,7 +229,7 @@ def train_baselines(fit, dev, calibration, y, valid, groups, seed):
         predicted[:, col] = torch.from_numpy(model.fit(x_fit[keep], y_fit[keep, col]).predict(x_dev))
     zero_drop = calibration["raw_median"].clone()
     zero_drop[2] = 0
-    return {name: score(value.expand_as(y), y, valid, groups) for name, value in {
+    return {name: score(value.expand_as(y), y, valid, groups, detailed=detailed) for name, value in {
         "mean": calibration["raw_mean"], "median": calibration["raw_median"], "zero_drop": zero_drop,
         "forest": predicted,
     }.items()}
@@ -281,11 +307,15 @@ def main():
     parser.add_argument("--matched", action="store_true", help="Compare all per-target architectures on one fixed cohort")
     parser.add_argument("--promote-matched", type=Path, help="Continue from a completed matched run's progress checkpoint")
     parser.add_argument("--candidate", choices=tuple(MATCHED_CANDIDATES))
+    parser.add_argument("--comparison-plan", type=Path)
+    parser.add_argument("--stop-after-stage", type=int, help="Return at this one-based stage boundary")
+    parser.add_argument("--stop-file", type=Path, help="Pause after the current archive when this file exists")
     args = parser.parse_args()
     if (args.quotas != sorted(set(args.quotas)) or min(args.quotas) < 1 or args.epochs < 4
             or min(args.paths_per_scenario, args.hidden, args.threads, args.seconds, args.ram_mib, args.disk_mib) < 1
             or (args.pause_after_archives is not None and args.pause_after_archives < 1)
             or (args.matched and (len(args.quotas) != 1 or args.promote_matched))
+            or (args.comparison_plan and (args.matched or args.promote_matched))
             or bool(args.promote_matched) != bool(args.candidate)):
         parser.error("Require increasing positive quotas, at least four epochs and positive resource limits")
     args.out.mkdir(parents=True, exist_ok=True)
@@ -303,12 +333,29 @@ def run(args, parser):
         relative = archive.relative_to(root).as_posix()
         inventory_hash.update(f"{relative}:{archive.stat().st_size}\n".encode())
         groups[archive.parent.name].append(archive)
+    plan = read_comparison_plan(args.comparison_plan) if args.comparison_plan else None
+    if plan:
+        roles = plan["archives"]
+        reserved = {path for paths in roles.values() for path in paths}
+        if (set(roles) != {"selection", "calibration", "evaluation"}
+                or len(reserved) != sum(map(len, roles.values()))
+                or not reserved <= {p.relative_to(root).as_posix() for p in inventory}):
+            parser.error("Holdout archives must be distinct official train archives")
+        if (args.quotas != plan["quotas"] or args.epochs != plan["epochs"]
+                or args.sampling_seed != plan["sampling_seed"] or args.initialization_seed not in plan["initialization_seeds"]
+                or any(getattr(args, k) != plan["profile"]["choice"][k]
+                       for k in ("threads", "paths_per_scenario"))):
+            parser.error("Comparison run differs from the frozen protocol")
+        groups = {size: [p for p in archives if p.relative_to(root).as_posix() not in reserved]
+                  for size, archives in groups.items()}
     if max(args.quotas) > min(map(len, groups.values())):
         parser.error("Quota exceeds an official train size stratum")
     rank = lambda p: sha256(f"{args.sampling_seed}:{p.relative_to(root).as_posix()}".encode()).digest()
     ranked = {size: sorted(archives, key=rank) for size, archives in sorted(groups.items())}
     stages = [[p for i in range(q) for archives in ranked.values() for p in archives[i:i+1]] for q in args.quotas]
     candidates = MATCHED_CANDIDATES if args.matched else CANDIDATES
+    if plan:
+        candidates = {arch: (arch, (0, 1, 2)) for arch in MODEL_REGISTRY}
     if args.promote_matched:
         candidates = {args.candidate: MATCHED_CANDIDATES[args.candidate]}
     config = {key: getattr(args, key) for key in
@@ -323,7 +370,12 @@ def run(args, parser):
                                    "sha256": sha256(args.promote_matched.read_bytes()).hexdigest(),
                                    "candidate": args.candidate}
     checkpoint = args.out / "progress.pt"
-    dev, dev_groups, scenarios = cached_development(args.data, args.manifest, args.development_cache)
+    if plan:
+        config["comparison_plan"] = sha256(args.comparison_plan.read_bytes()).hexdigest()
+        dev, dev_groups, scenarios = load_evaluation(
+            args.data, plan["groups"]["selection"], "train", roles["selection"])
+    else:
+        dev, dev_groups, scenarios = cached_development(args.data, args.manifest, args.development_cache)
     preparation = perf_counter() - start
     y, valid = [torch.cat([b[i] for b in dev]) for i in (2, 3)]
     fixed = {}
@@ -356,12 +408,16 @@ def run(args, parser):
         sanity_checks = {name: sanity(arch, columns, control, calibration, args.hidden, args.initialization_seed)
                          for name, (arch, columns) in candidates.items()}
         state = {"config": config, "calibration": calibration,
-                 "baselines": train_baselines(fit, dev, calibration, y, valid, dev_groups, args.sampling_seed),
+                 "baselines": train_baselines(fit, dev, calibration, y, valid, dev_groups, args.sampling_seed,
+                                              **({"detailed": True} if plan else {})),
                  "diagnosis": diagnose(fit, calibration, args.hidden, args.initialization_seed),
-                 "sanity": sanity_checks, "active": [n for n, r in sanity_checks.items() if r["passed"]],
+                 "sanity": sanity_checks, "active": list(candidates) if plan else
+                 [n for n, r in sanity_checks.items() if r["passed"]],
                  "stage": 0, "epoch": 0, "cursor": 0, "visits": {}, "arms": {}, "history": [], "routing": {},
                  "unique_paths": 0, "unique_scenarios": 0, "path_exposures": 0,
                  "target_exposures": [0, 0, 0], "positive_exposures": 0}
+        if plan:
+            state["load_reference"] = load_reference(fit, dev, y, valid, dev_groups)
         if fixed:
             state["load_reference"] = load_reference(fit, dev, y, valid, dev_groups)
             state["matched_archives"] = [archive.relative_to(root).as_posix() for archive in fixed]
@@ -412,6 +468,10 @@ def run(args, parser):
                       resources=resources(), active=state["active"],
                       scale_checks=state["scale_checks"], scale_limits=state["scale_limits"],
                       partial_curves={n: state["arms"][n]["curve"] for n in state["active"]})
+        if plan:
+            report["load_reference"] = state["load_reference"]
+            report["parameters"] = {name: sum(p.numel() for p in model.parameters())
+                                    for name, (model, _, _) in arms.items()}
         if fixed:
             report.update(load_reference=state["load_reference"], matched_archives=state["matched_archives"])
         temp = args.out / "summary.tmp"
@@ -420,7 +480,7 @@ def run(args, parser):
 
     committed = 0
     while state["active"] and state["stage"] < len(stages):
-        if state["history"] and args.quotas[state["stage"]] > 9 and str(state["stage"]) not in state["scale_checks"]:
+        if not plan and state["history"] and args.quotas[state["stage"]] > 9 and str(state["stage"]) not in state["scale_checks"]:
             previous = state["history"][-1]["candidates"]
             checks = {name: assess_scale(previous[name]["best"]["scores"], state["baselines"]["forest"],
                                          candidates[name][1]) for name in state["active"]}
@@ -431,6 +491,16 @@ def run(args, parser):
             if not state["active"]:
                 break
         usage = resources()
+        if plan:
+            available = host_available_bytes()
+            if args.stop_file and args.stop_file.exists():
+                persist()
+                publish("requested_pause")
+                return
+            if available is not None and available < 1024 * 2**20:
+                persist()
+                publish("host_memory_pause")
+                return
         if (usage["wall_seconds"] >= args.seconds or (usage["peak_ram_bytes"] or 0) >= args.ram_mib * 2**20
                 or usage["bytes_written"] * 2 >= args.disk_mib * 2**20 or disk_usage(args.out).free < 2**30):
             persist()
@@ -453,12 +523,15 @@ def run(args, parser):
                 for name in state["active"]:
                     model, optimizer, _ = arms[name]
                     model.train()
+                    step_start = perf_counter()
                     loss = one_update(model, optimizer, batch, calibration, candidates[name][1])
                     if loss is not None:
                         arm = state["arms"][name]
                         arm["sum_loss"] += loss
                         arm["batches"] += 1
                         arm["updates"] += 1
+                        if plan:
+                            arm["update_seconds"] = arm.get("update_seconds", 0) + perf_counter() - step_start
             state["visits"][key] = visits + 1
             state["cursor"] += 1
             persist()
@@ -475,8 +548,9 @@ def run(args, parser):
             with torch.inference_mode():
                 pred = torch.cat([decode(model(standardized(x, calibration), edges), calibration) for x, edges, _, _ in dev])
             inference = perf_counter() - before
-            scores = score(pred, y, valid, dev_groups)
-            obj, checks = assess(scores, state["baselines"]["mean"], state["baselines"]["median"], candidates[name][1])
+            scores = score(pred, y, valid, dev_groups, **({"detailed": True} if plan else {}))
+            obj, checks = assess(scores, state["baselines"]["mean"], state["baselines"]["median"], candidates[name][1],
+                                 *([IN_DOMAIN_STRESS] if plan else []))
             passed = all(all(item.values()) for item in checks.values())
             scheduler.step(obj)
             row = {"epoch": state["epoch"] + 1, "objective": obj, "checks": checks, "passed": passed,
@@ -485,6 +559,8 @@ def run(args, parser):
                                "drop:positive", "drop:zero")},
                    "training_loss": arm["sum_loss"] / arm["batches"], "lr": optimizer.param_groups[0]["lr"],
                    "inference_seconds": inference, "updates": arm["updates"]}
+            if plan:
+                row.update(update_seconds=arm["update_seconds"], scores=scores)
             arm["curve"].append(row)
             arm["sum_loss"], arm["batches"] = 0., 0
             best = arm["best_score"]
@@ -493,12 +569,14 @@ def run(args, parser):
                     passed == arm["best_row"]["passed"] and obj < best - MIN_DELTA):
                 arm.update(best_score=obj, best={k: v.detach().clone() for k, v in model.state_dict().items()},
                            best_row=dict(row, scores=scores, unique_paths_at_selection=state["unique_paths"],
-                                         path_exposures_at_selection=state["path_exposures"]), stale=0)
+                                         path_exposures_at_selection=state["path_exposures"],
+                                         scenarios_at_selection=state["unique_scenarios"],
+                                         routing_pairs_at_selection=len(state["routing"])), stale=0)
             else:
                 arm["stale"] += 1
         state["epoch"] += 1
         state["cursor"] = 0
-        if state["epoch"] >= args.epochs or (not fixed and state["epoch"] >= 4 and
+        if state["epoch"] >= args.epochs or (not plan and not fixed and state["epoch"] >= 4 and
                 all(state["arms"][n]["stale"] >= PATIENCE for n in state["active"])):
             survivors = []
             decisions = {}
@@ -509,7 +587,12 @@ def run(args, parser):
                 decisions[name] = {"best": best, "curve": arm["curve"], "advanced": best["passed"]}
                 replace_saved(args.out / f"stage-{state['stage']}-{name.replace(':', '-')}.pt",
                               {"config": config, "calibration": calibration, "name": name, "model": arm["best"]})
-                if best["passed"]:
+                if plan:
+                    # Keep the common optimizer trajectory for matched updates.
+                    # The inference snapshot above remains the selected epoch.
+                    survivors.append(name)
+                    arm.update(best_score=None, best=None, stale=0, curve=[])
+                elif best["passed"]:
                     survivors.append(name)
                     model.load_state_dict(arm["best"])
                     # Start the larger-cohort stage from the selected weights
@@ -528,6 +611,9 @@ def run(args, parser):
         publish("running")
         print(json.dumps({"stage": state["stage"], "epoch": state["epoch"], "active": state["active"],
                           "unique_paths": state["unique_paths"]}), flush=True)
+        if plan and args.stop_after_stage is not None and state["stage"] >= args.stop_after_stage:
+            publish("stage_boundary")
+            return
     publish("budget_finished" if state["active"] else "quality_blocked")
 
 

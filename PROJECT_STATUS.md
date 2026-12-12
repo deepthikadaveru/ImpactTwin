@@ -1,3 +1,10 @@
+# Standalone GNNet four-model comparison (2026-12-12)
+
+- Base `1ab0267`. Reserved 36 official-train archives across all six train sizes for disjoint selection, calibration and independent in-domain evaluation. Zero archive overlap with five saved campaign visit ledgers. Fresh runs exclude those archives from fitting. Official validation remains a separate stress check. Labelled final-test archives stayed closed.
+- Profiled 1, 2 and 4 threads against batches of 12, 24 and 48 paths. Chose two threads and 24 paths per scenario. Stopped the five FRR containers after confirming no pending restoration. Started the detached single-worker supervisor with 3,612,120 KiB free RAM. [Frozen protocol, commands, PIDs and resumable paths](docs/experiments/gnnet-campaign/final-protocol.md)
+- The first seed completed four passes, with 43,200 distinct training paths, 450 scenarios, 265 topology–routing pairs and 533,471,232 bytes peak worker RAM over 290.19 wall seconds. All four architectures trained on all three primary targets. The supervisor started the second seed (worker launcher PID 40092). Independent evaluation is queued after a completed gate.
+- Targeted pytest runs passed 25 model/quality/schedule tests, six protocol/campaign tests, and one new bitwise four-arm resume test. A reserved GNNet scenario reproduced training tensors bit-for-bit using configuration inputs only. The complete 25-node inference smoke produced baseline, proposal and delta estimates for all 600 active paths from each architecture. Held-out evaluation, fair larger-tier baseline refits, representation ablation, and queue/port qualification remain open.
+
 # Pre-training audit (2026-12-12)
 
 - Base `65e2148`, synchronized before the audit. Confirmed official split inventories and the full train census fingerprint. Sampled CRC checks passed on nine train/validation archives. No test archive contents were read. Prior parser-level label inspection is disclosed in the [audit](docs/PRETRAINING_AUDIT.md).
