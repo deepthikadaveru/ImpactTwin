@@ -71,7 +71,7 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       overlay === 'capacity' ? capacity :
       directions(asPercent(ratio), asPercent(reverseRatio)) + ' offered';
     const overloaded = overlay === 'load' && ((ratio ?? 0) >= 1 || (reverseRatio ?? 0) >= 1);
-    const color = next ? '#1659a6' : selected ? '#a35b22' : active ? '#097061' : overloaded ? '#a33e2e' : '#697f90';
+    const color = next ? '#edbc76' : selected ? '#edbc76' : active ? '#b6dcb7' : overloaded ? '#e3a17d' : '#789781';
     return { id: link.id, source: link.source, target: link.target, type: 'straight', selected,
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       ...(bidirectional ? { markerStart: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 } } : {}),
@@ -110,13 +110,13 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
         onNodeDragStop={(_, node, moved) => move((moved.length ? moved : [node]).map((item) => ({ id: item.id, x: item.position.x, y: item.position.y })))}
         nodesDraggable={!readonly} nodesConnectable={!readonly} deleteKeyCode={null}
         fitView fitViewOptions={{ padding: .24, maxZoom: 1.15 }} minZoom={.08} maxZoom={2.5} onlyRenderVisibleElements>
-        <Background gap={19} color="#b8cfcc"/>
+        <Background gap={19} color="#456956"/>
         <Controls showInteractive={false}/>
         <MiniMap style={{ width: 132, height: 86 }} pannable zoomable nodeColor="#9bbeb6"/>
       </ReactFlow>
       {!nodes.length && <p className="studio-empty-canvas">Add a device or start with a template to build your network.</p>}
     </div>
-    <p className="studio-legend">{explicit ? 'Teal marks the archived route. Blue marks the current router and next hop. Red flags a link offered at least its capacity.' :
-      'Arrows show allowed directions. Teal marks the calculated route. Labels show outgoing / reverse values. ? means unknown.'}</p>
+    <p className="studio-legend">{explicit ? 'Mint marks the archived route. Amber marks the current router and next hop. Copper flags a link offered at least its capacity.' :
+      'Arrows show allowed directions. Mint marks the calculated route. Labels show outgoing / reverse values. ? means unknown.'}</p>
   </section>;
 }
