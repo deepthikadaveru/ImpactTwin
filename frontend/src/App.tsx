@@ -1,28 +1,34 @@
 import { useEffect, useState } from 'react';
-import { FlaskConical, GitCompareArrows, Network, ScrollText } from 'lucide-react';
+import { FlaskConical, GitCompareArrows, Network, ScrollText, Home, BookOpen, BookMarked } from 'lucide-react';
 import { api, apiUrl, exportUrl } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
 import Studio from './Studio';
 import CampaignProgress from './CampaignProgress';
 import './planner.css';
+import { Academy, Discovery, FieldGuide } from './ImmersiveExperience';
+import './immersive.css';
 
-type Page = 'Network Studio' | 'Plan a change' | 'Lab evidence' | 'Research & audit';
+type Page = 'Home' | 'Academy' | 'Glossary' | 'Network Studio' | 'Plan a change' | 'Lab evidence' | 'Research & audit';
 const pages = [
+  { name: 'Home', icon: Home },
+  { name: 'Academy', icon: BookOpen },
   { name: 'Network Studio', icon: Network },
   { name: 'Plan a change', icon: GitCompareArrows },
   { name: 'Lab evidence', icon: FlaskConical },
   { name: 'Research & audit', icon: ScrollText },
+  { name: 'Glossary', icon: BookMarked },
 ] as const;
 
 export default function App() {
-  const [page, setPage] = useState<Page>('Network Studio');
+  const [page, setPage] = useState<Page>('Home');
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [evidenceError, setEvidenceError] = useState(false);
   const [topology, setTopology] = useState<Topology | null>(null);
   const [trial, setTrial] = useState<string>();
   const [gnnetSelected, setGnnetSelected] = useState(false);
   const [planRequest, setPlanRequest] = useState(0);
+  const [entry, setEntry] = useState<{ action: 'atlas' | 'import' | 'build'; serial: number }>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -35,10 +41,15 @@ export default function App() {
     setPage(destination);
     window.scrollTo(0, 0);
   };
-  return <div className="administrator">
+  function enter(destination: 'learn' | 'atlas' | 'import' | 'build') {
+    if (destination === 'learn') { navigate('Academy'); return; }
+    setEntry(previous => ({ action: destination, serial: (previous?.serial ?? 0) + 1 }));
+    navigate('Network Studio');
+  }
+  return <div className="administrator immersive-app">
     <header className="admin-header">
       <div className="admin-header-inner">
-        <button className="admin-brand" onClick={() => navigate('Network Studio')}><Network size={22}/> ImpactTwin</button>
+        <button className="admin-brand" onClick={() => navigate('Home')}><Network size={24}/> ImpactTwin</button>
         <nav aria-label="Main navigation">
           {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
             onClick={() => {
@@ -50,9 +61,12 @@ export default function App() {
         </nav>
       </div>
     </header>
-    <main className="admin-main">
+    <main className={"admin-main immersive-main" + (page === "Home" ? " it-home-main" : "")}>
+      {page === "Home" && <Discovery open={enter}/>}
+      <div hidden={page !== "Academy"}><Academy explore={() => enter("atlas")}/></div>
+      {page === "Glossary" && <FieldGuide learn={() => navigate("Academy")}/>}
       <div hidden={page !== 'Network Studio'}>
-        <Studio showLabPlanner={() => navigate('Plan a change')} onGnnetSelected={setGnnetSelected} planRequest={planRequest}/>
+        <Studio showLabPlanner={() => navigate('Plan a change')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry}/>
       </div>
       <div hidden={page !== 'Plan a change'}>
         <Planner evidence={evidence} evidenceError={evidenceError} showTrial={(key) => { setTrial(key); navigate('Lab evidence'); }}/>
