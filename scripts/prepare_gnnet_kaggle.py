@@ -173,7 +173,7 @@ def make_bundle(run, out, *, data_manifest=None, reports=None):
             files += [f"stage-{stage}-{arch}.pt" for stage in range(state["completed_stages"]) for arch in NAMES]
             for file in files:
                 copy2(run / folder / file, out / folder / file)
-        for path in (PLAN, STRESS, run / "supervisor.log", run / "window-gate.json",
+        for path in (PLAN, STRESS, run / "supervisor.log", run / "window-gate.json", run / "tier5-boundary.json",
                      run / "independent-development.json", data_manifest):
             if path and path.is_file():
                 copy2(path, out / path.name)
@@ -202,7 +202,8 @@ def restore(bundle, out):
     for row in receipt["files"]:
         path = Path(row["path"])
         eligible_seed = path.parent.as_posix() in receipt["seeds"]
-        if eligible_seed or path.as_posix() in {"independent-development.json", "supervisor.log", "window-gate.json"}:
+        if eligible_seed or path.as_posix() in {"independent-development.json", "supervisor.log", "window-gate.json",
+                                               "tier5-boundary.json"}:
             destination = verified_path(out, path)
             destination.parent.mkdir(parents=True, exist_ok=True)
             copy2(bundle / path, destination)

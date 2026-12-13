@@ -17,9 +17,10 @@ def _seed_report(path, modified, size):
     for name, rows in data["partial_curves"].items():
         arms.setdefault(name, {"curve": [], "selected": None})["curve"].extend(
             _epoch(data["stage"], row) for row in rows)
-    return {key: data[key] for key in ("status", "stage", "epoch", "unique_paths", "path_exposures",
+    return {key: data[key] for key in ("status", "stage", "epoch", "cursor", "unique_paths", "path_exposures",
                                       "unique_scenarios", "routing_pairs", "resources")} | {
-        "arms": arms, "published_at": datetime.fromtimestamp(modified / 1e9, timezone.utc).isoformat()}
+        "completed_tiers": len(data["history"]), "arms": arms,
+        "published_at": datetime.fromtimestamp(modified / 1e9, timezone.utc).isoformat()}
 
 
 def _epoch(stage, row):
@@ -58,5 +59,24 @@ def campaign_progress(data_dir, run_dir=None):
                                    if key in ("worker_pid", "seed", "stage", "stop", "completed_stage", "advanced_after_stage")})
     except OSError:
         pass
-    return {"seeds": seeds, "last_event": events[-1] if events else None,
+    boundary = None
+    try:
+        with (root / "tier5-boundary.json").open("rb") as stream:
+            raw = stream.read(8193)
+        if len(raw) <= 8192:
+            saved = json.loads(raw)
+            peer, target = (row["report"] for row in seeds)
+            if (saved["schema"] == 1 and saved["tier_limit"] == 5 and saved["tier6_authorized"] is False and peer and target
+                    and peer["completed_tiers"] == 5
+                    and saved["target_cursor"] == [target[k] for k in ("stage", "epoch", "cursor")]
+                    and saved["target_presentations_per_architecture"] == target["path_exposures"]
+                    and ((saved["status"] == "matched_tier5_complete" and target["completed_tiers"] == 5
+                          and saved["remaining_archive_visits"] == 0 and type(saved["shared_gate_would_advance"]) is bool)
+                         or (saved["status"] == "archive_boundary_pause" and target["completed_tiers"] == 4
+                             and type(saved["remaining_archive_visits"]) is int and saved["remaining_archive_visits"] >= 0
+                             and saved["shared_gate_would_advance"] is None))):
+                boundary = {key: saved[key] for key in ("status", "remaining_archive_visits", "shared_gate_would_advance")}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {"seeds": seeds, "last_event": events[-1] if events else None, "tier5_boundary": boundary,
             "independent_report_available": (root / "independent-development.json").is_file()}

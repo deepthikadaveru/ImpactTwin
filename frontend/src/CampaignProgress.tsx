@@ -3,12 +3,15 @@ import { api } from './api';
 
 type Epoch = { stage: number; epoch: number; updates: number; learning_rate: number; training_loss: number;
   development_mae: Record<string, number>; failed_gates: Record<string, string[]> };
-type Report = { status: string; stage: number; epoch: number; unique_paths: number; path_exposures: number;
+type Report = { status: string; stage: number; epoch: number; cursor: number; completed_tiers: number;
+  unique_paths: number; path_exposures: number;
   unique_scenarios: number; routing_pairs: number; published_at: string;
   resources: { wall_seconds: number; peak_ram_bytes: number | null };
   arms: Record<string, { curve: Epoch[]; selected: Epoch | null }> };
 type Progress = { seeds: { seed: number; report: Report | null }[];
   last_event: { seed?: number; stage?: number; worker_pid?: number; stop?: string; advanced_after_stage?: number } | null;
+  tier5_boundary: { status: 'matched_tier5_complete' | 'archive_boundary_pause'; remaining_archive_visits: number;
+    shared_gate_would_advance: boolean | null } | null;
   independent_report_available: boolean };
 const fmt = (n: number) => n.toLocaleString();
 
@@ -38,13 +41,18 @@ export default function CampaignProgress() {
     <p>Epoch summaries from the local worker. Counts describe data exposure, and worker IDs come from the supervisor journal.</p>
     {unavailable && <p role="status">The latest refresh failed. Any values shown are from the previous response.</p>}
     {!progress && !unavailable && <p role="status">Reading published training summaries…</p>}
-    {progress?.last_event?.stop ? <p>Supervisor stopped · {progress.last_event.stop.replaceAll('_', ' ')}</p> :
+    {progress?.tier5_boundary ? <p>{progress.tier5_boundary.status === 'matched_tier5_complete'
+      ? `Both seeds completed Tier 5. Shared quality gate ${progress.tier5_boundary.shared_gate_would_advance ? 'passed' : 'failed'}. Tier 6 approval is pending.`
+      : `Tier 5 paused with ${fmt(progress.tier5_boundary.remaining_archive_visits)} archive visits remaining. The shared gate is pending.`}</p> :
+      progress?.last_event?.stop ? <p>Supervisor stopped · {progress.last_event.stop.replaceAll('_', ' ')}</p> :
       progress?.last_event?.worker_pid ? <p>Last worker launch · PID {progress.last_event.worker_pid} · Seed {progress.last_event.seed} · Stage {(progress.last_event.stage ?? 0) + 1}</p> : null}
     {progress?.seeds.map(({ seed, report }) => <details className="disclosure" key={seed}>
       <summary>Seed {seed} · {report ? report.status.replaceAll('_', ' ') : 'Awaiting first publication'}</summary>
       {report && <>
         <p>{fmt(report.unique_paths)} distinct paths · {fmt(report.path_exposures)} presentations · {fmt(report.unique_scenarios)} scenarios · {report.routing_pairs} routing pairs</p>
-        <p>Saved cursor at stage {report.stage + 1}, epoch {report.epoch}. Published {new Date(report.published_at).toLocaleString()}.</p>
+        <p>{report.completed_tiers} completed tiers.
+          {!!(report.epoch || report.cursor) && <> Tier {report.stage + 1}, {report.epoch} completed epochs, archive cursor {fmt(report.cursor)}.</>}
+          {' '}Published {new Date(report.published_at).toLocaleString()}.</p>
         <p>Latest measured slice {report.resources.wall_seconds.toFixed(1)} s
           {report.resources.peak_ram_bytes && <> · Peak memory {(report.resources.peak_ram_bytes / 2 ** 20).toFixed(0)} MiB</>}</p>
         <div className="table-scroll"><table>

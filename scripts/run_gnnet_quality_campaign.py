@@ -436,7 +436,8 @@ def run(args, parser):
             fixed[archive] = batches
     if checkpoint.exists():
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-        if allow_transition:
+        last_runtime = state["execution"][-1]["runtime"] if state.get("execution") else None
+        if allow_transition or last_runtime == execution:
             # The original version remains in the frozen configuration. Record the current one in execution history.
             config["torch"] = state["config"]["torch"]
         if state["config"] != config:

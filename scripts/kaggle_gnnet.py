@@ -167,14 +167,15 @@ def profile(args, plan):
                      "paths_per_second_per_arm", "selection_evaluation_seconds")}), flush=True)
 
 
-def worker_command(args, plan, seed, device, stage, seconds):
+def worker_command(args, plan, seed, device, stage, seconds, *, allow_runtime_transition=True):
     choice = plan["profile"]["choice"]
     return command("run_gnnet_quality_campaign.py", "--comparison-plan", PLAN, "--data", args.data, "--manifest", STRESS,
                    "--out", args.run / f"seed-{seed}", "--quotas", *plan["quotas"], "--epochs", plan["epochs"],
                    "--sampling-seed", plan["sampling_seed"], "--initialization-seed", seed, "--threads", choice["threads"],
                    "--paths-per-scenario", choice["paths_per_scenario"], "--seconds", seconds, "--ram-mib", args.ram_mib,
                    "--disk-mib", args.disk_mib, "--stop-file", args.run / "pause.request", "--stop-after-stage", stage + 1,
-                   "--device", device, "--resume-runtime", "--live-progress")
+                   "--device", device, "--live-progress",
+                   *(["--resume-runtime"] if allow_runtime_transition else []))
 
 
 def window(args, plan):
