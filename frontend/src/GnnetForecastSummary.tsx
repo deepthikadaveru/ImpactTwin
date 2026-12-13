@@ -6,7 +6,8 @@ export type NetworkForecast = {
   active_flows: number;
   estimated_flows: number;
   abstentions: { source: string; target: string; hops: number }[];
-  outputs: { architecture: string; checkpoint_sha256: string; flows: FlowEstimate[] }[];
+  outputs: { architecture: string; checkpoint_sha256: string; initialization_seed: number | null;
+    tier: number; epoch: number | null; flows: FlowEstimate[] }[];
 };
 export const targets = {
   delay: 'Mean delay (simulator time units)',
@@ -50,6 +51,14 @@ export default function GnnetForecastSummary({ data, source, target, chooseFlow,
       </tr>)}</tbody>
     </table></div>
     <p>Each covered flow contributes equally. Packet-loss means average the per-flow fractions.</p>
+    <details><summary>Checkpoint provenance and prediction limits</summary>
+      <p>Capacity-change accuracy and uncertainty remain unqualified. Estimates use curated GNNet routes within the configured load and six-hop limits.</p>
+      <ul>{data.outputs.map((output) => <li key={output.architecture}>
+        {output.architecture} · Seed {output.initialization_seed ?? 'unavailable'} · Tier {output.tier}
+        {output.epoch !== null && ` · Epoch ${output.epoch}`}
+        {' · SHA-256 '}<code>{output.checkpoint_sha256}</code>
+      </li>)}</ul>
+    </details>
     <label>Inspect architecture<select value={architecture} onChange={(event) => setArchitecture(event.target.value)}>
       {data.outputs.map((output) => <option key={output.architecture}>{output.architecture}</option>)}
     </select></label>

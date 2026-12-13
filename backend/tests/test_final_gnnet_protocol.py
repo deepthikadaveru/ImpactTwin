@@ -32,7 +32,7 @@ def test_full_scenario_inputs_match_training_without_outcomes(monkeypatch):
     from run_gnnet_quality_campaign import read_comparison_plan
 
     plan = read_comparison_plan(root / "docs/experiments/gnnet-campaign/final-protocol.json.gz")
-    archive = plan["archives"]["evaluation"][0]
+    archive = plan["archives"]["selection"][0]
     meta, row = next(iter_archive(train / archive, train, {2}, training_inputs=True))
     old_x, old_edges, _, _ = make_batch(meta, row, list(range(4)))
     graph, routes, traffic = scenario(train, meta["id"])

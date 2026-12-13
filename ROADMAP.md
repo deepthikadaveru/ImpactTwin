@@ -2,7 +2,7 @@
 
 The [master product specification](docs/MASTER_PRODUCT_SPECIFICATION.md) and [beginner-first UX brief](docs/UX_ACCEPTANCE_SPECIFICATION.md) define product acceptance. Follow the [implementation tracker](docs/PRODUCT_IMPLEMENTATION_TRACKER.md) for evidence by milestone. The next product slice is persisted alternatives, a synchronized comparison and evidence-bound reports. Model qualification and safe project-scoped lab validation have their own evidence gates.
 
-The immediate training gate is [Kaggle CPU acquisition and a bounded T4 benchmark](docs/KAGGLE_TRAINING_MIGRATION.md). Verify the Windows-to-CUDA archive resume, compare one T4 with one independent seed per card, and estimate the remaining stages and evaluation reserve before committing longer windows. The product and local CPU serving do not require a persistent cloud connection.
+The [December 13 Kaggle export and development replay](docs/experiments/gnnet-campaign/model-readiness-20261213.md) verified four common completed tiers and reproducible local serving. Decide whether to complete only the second seed’s Tier 5 or freeze at Tier 4. Then authorize the independent calibration and evaluation protocol and address the documented feature-parity archive exposure before interpreting holdout evidence. A separate approval and fixed manifest govern the official labelled test. The product and local CPU serving do not require a persistent cloud connection.
 
 The [pre-training audit](docs/PRETRAINING_AUDIT.md) records the current blockers, saved checkpoints and CPU budgets. Freeze a 25–50-node GNNet development/demo holdout and the matched four-architecture protocol before resuming fits.
 

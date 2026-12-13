@@ -1,5 +1,7 @@
 """Score selected four-model snapshots on disjoint GNNet cohorts after fitting."""
 import argparse
+from collections import defaultdict
+import gzip
 from hashlib import sha256
 import json
 from math import ceil
@@ -115,6 +117,103 @@ def select_checkpoint(summary, name, shared):
                key=lambda pair: (not pair[1]["passed"], pair[1]["objective"]))
 
 
+def file_sha(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def require_freeze(path, protocol, runs, summaries, shared, scope):
+    """Verify an explicitly approved selection against immutable summaries and snapshots."""
+    if path is None:
+        raise ValueError("An approved evaluation freeze record is required before opening reserved labels")
+    freeze = json.loads(path.read_text(encoding="utf-8"))
+    if (freeze.get("schema") != 1 or freeze.get("decision") != "freeze_selection"
+            or freeze.get("scope") != scope or freeze.get("protocol_sha256") != protocol
+            or freeze.get("shared_completed_tiers") != shared or not freeze.get("training_decision")):
+        raise ValueError("The freeze record does not authorize this evaluation")
+    for run, summary in zip(runs, summaries, strict=True):
+        approved = freeze.get("seeds", {}).get(run.name, {})
+        if (approved.get("summary_sha256") != file_sha(run / "summary.json")
+                or approved.get("progress_sha256") != file_sha(run / "progress.pt")):
+            raise ValueError(f"The durable campaign state changed after approval: {run.name}")
+        for name in summary["config"]["candidates"]:
+            stage, best = select_checkpoint(summary, name, shared)
+            expected = {"stage": stage, "epoch": best["epoch"], "sha256": file_sha(run / f"stage-{stage}-{name}.pt")}
+            if approved.get("checkpoints", {}).get(name) != expected:
+                raise ValueError(f"Checkpoint selection differs from the approved record: {run.name}/{name}")
+    return freeze
+
+
+def official_test(args, freeze, plan_hash, runs, device):
+    independent_path = args.run / "independent-development.json"
+    if (freeze.get("independent_report_sha256") != file_sha(independent_path)
+            or freeze.get("test_manifest_sha256") != file_sha(args.test_manifest)):
+        raise ValueError("The independent report and labelled-test manifest must match the approved hashes")
+    independent = json.loads(independent_path.read_text(encoding="utf-8"))
+    if independent["protocol_sha256"] != plan_hash:
+        raise ValueError("Independent evidence belongs to another protocol")
+    with gzip.open(args.test_manifest, "rt", encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    if manifest["split"] != "test-with-labels" or "core" not in manifest["groups"] or not manifest["records"]:
+        raise ValueError("A nonempty, frozen labelled-test cohort is required")
+    choices = freeze.get("targets", {})
+    available_runs = {run.name: run for run in runs}
+    if set(choices) != set(TARGETS) or any(
+            choice["seed"] not in available_runs or choice["architecture"] not in freeze["seeds"][choice["seed"]]["checkpoints"]
+            for choice in choices.values()):
+        raise ValueError("Freeze one approved seed and architecture per target")
+    if args.verify_only:
+        print("Official test authorization and manifest verified. No archives opened.")
+        return
+    path = args.run / "official-labelled-test.json"
+    if path.exists():
+        raise ValueError("Official labelled-test receipt already exists")
+    by_archive = defaultdict(lambda: defaultdict(list))
+    for tag, records in manifest["groups"].items():
+        for identity, index in records:
+            archive = identity.rsplit(":", 2)[0]
+            by_archive[archive][tag].append((identity, index))
+    target_models = {}
+    for col, target in enumerate(TARGETS):
+        seed, name = choices[target]["seed"], choices[target]["architecture"]
+        selected = freeze["seeds"][seed]["checkpoints"][name]
+        artifact = torch.load(available_runs[seed] / f"stage-{selected['stage']}-{name}.pt",
+                              map_location="cpu", weights_only=True)
+        norm = artifact["calibration"]
+        model = build_candidate(name, artifact["config"]["hidden"], norm)
+        model.load_state_dict(artifact["model"], strict=True)
+        target_models[target] = model.to(device).eval(), norm, selected | choices[target]
+    y_parts, valid_parts, estimate_parts, group_parts = [], [], [], []
+    scenarios = 0
+    for archive, tags in sorted(by_archive.items()):
+        subset = {"split": "test-with-labels", "groups": tags,
+                  "records": len({row for rows in tags.values() for row in rows})}
+        batches, groups, count, y, valid = reference(load_evaluation(args.data, subset, "test-with-labels",
+            [archive], allow_labelled_test=True, intensity_groups=True))
+        y_parts.append(y)
+        valid_parts.append(valid)
+        group_parts.append(groups)
+        estimate_parts.append(torch.column_stack([predict(model, norm, batches)[:, col]
+            for col, (model, norm, _) in enumerate(target_models.values())]))
+        scenarios += count
+    y, valid, estimates = map(torch.cat, (y_parts, valid_parts, estimate_parts))
+    if len(y) != manifest["records"]:
+        raise ValueError("Labelled-test record count differs from the approved manifest")
+    groups = {tag: np.concatenate([part.get(tag, np.zeros(len(batch), dtype=bool))
+                                   for part, batch in zip(group_parts, y_parts, strict=True)])
+              for tag in set().union(*group_parts)}
+    result = {"protocol_sha256": plan_hash, "freeze_sha256": file_sha(args.freeze), "scenarios": scenarios,
+              "paths": len(y), "execution": runtime_identity(device), "targets": {}}
+    for col, target in enumerate(TARGETS):
+        mask = torch.zeros_like(valid)
+        mask[:, col] = valid[:, col]
+        scored = score(estimates, y, mask, groups, detailed=True)
+        result["targets"][target] = target_models[target][2] | {"scores": {key: row[target]
+            for key, row in scored.items() if target in row}}
+    temporary = path.with_suffix(".pending")
+    temporary.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    publish_atomic(temporary, path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
@@ -125,6 +224,9 @@ def main():
     parser.add_argument("--wait-supervisor", type=int, help="Wait for an already launched Windows supervisor")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--skip-demo", action="store_true")
+    parser.add_argument("--freeze", type=Path, help="Explicitly approved campaign and checkpoint freeze record")
+    parser.add_argument("--test-manifest", type=Path, help="Run the separately approved official labelled-test cohort")
+    parser.add_argument("--verify-only", action="store_true", help="Check approval and file identities without opening archives")
     args = parser.parse_args()
     if args.wait_supervisor is not None:
         wait_for_windows_process(args.wait_supervisor)
@@ -138,7 +240,7 @@ def main():
     plan = read_comparison_plan(args.plan)
     with campaign_lock(args.run / "supervisor.lock"):
         report_path = args.run / "independent-development.json"
-        if report_path.exists():
+        if report_path.exists() and not (args.test_manifest or args.verify_only):
             raise ValueError("Independent development receipt already exists")
         runs = [args.run / f"seed-{seed}" for seed in plan["initialization_seeds"]]
         summaries = [json.loads((run / "summary.json").read_text()) for run in runs]
@@ -148,6 +250,14 @@ def main():
         digest = sha256(args.plan.read_bytes()).hexdigest()
         if any(summary["config"].get("comparison_plan") != digest for summary in summaries):
             raise ValueError("Run summaries belong to a different protocol")
+        freeze = require_freeze(args.freeze, digest, runs, summaries, shared,
+                                "official_labelled_test" if args.test_manifest else "independent_development")
+        if args.test_manifest:
+            official_test(args, freeze, digest, runs, device)
+            return
+        if args.verify_only:
+            print("Independent development authorization verified. No archives opened.")
+            return
         cal, eval_data = [reference(load_evaluation(args.data, plan["groups"][role], "train", plan["archives"][role]))
                           for role in ("calibration", "evaluation")]
         stress = reference(load_development(args.data, args.stress_manifest))

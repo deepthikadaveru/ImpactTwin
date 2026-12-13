@@ -6,6 +6,7 @@ const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 test('opens actual GNNet configuration, reviews an explicit route and preserves a project copy', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   const library = page.getByRole('region', { name: 'GNNet examples' });
   await expect(library.getByRole('img', { name: 'Topology from the GNNet configuration' })).toHaveCount(4);
   await page.screenshot({ path: info.outputPath('gnnet-library-desktop.png'), fullPage: true });
@@ -26,6 +27,7 @@ test('opens actual GNNet configuration, reviews an explicit route and preserves 
   await page.getByRole('button', { name: 'Copy to my projects' }).click();
   await expect(page.getByRole('heading', { name: /Find a bottleneck copy/ })).toBeVisible();
   await page.reload();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   await page.getByRole('region', { name: 'Recently opened projects' }).getByRole('button', { name: /Find a bottleneck copy/ }).click();
   await expect(page.getByRole('region', { name: 'Configured network summary' })).toContainText('600 active flows');
   await page.getByRole('button', { name: 'Inspect peak load' }).click();
@@ -39,6 +41,7 @@ test('opens actual GNNet configuration, reviews an explicit route and preserves 
 test('returns real provisional checkpoint estimates for a supported change', async ({ page }, info) => {
   test.skip(process.env.IMPACTTWIN_VERIFY_LOCAL_MODELS !== '1', 'Requires local checkpoint files and RAM headroom');
   await page.goto(app);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   await page.getByRole('button', { name: /Open 25-node · Explore a route/ }).click();
   await page.getByRole('button', { name: 'Inspect peak load' }).click();
   await page.getByLabel('Proposed capacity (GNNet units)').fill('27500');
@@ -53,8 +56,12 @@ test('returns real provisional checkpoint estimates for a supported change', asy
   const summary = network.getByRole('table', { name: 'Provisional network estimates by architecture' });
   await expect(summary.getByRole('row')).toHaveCount(5);
   await expect(summary.getByRole('rowheader')).toHaveText(['GraphSAGE', 'ChebNet', 'ResGatedGCN', 'GraphTransformer']);
+  await network.getByText('Checkpoint provenance and prediction limits', { exact: true }).click();
+  await expect(network.getByText(/GraphSAGE · Seed 20261212 · Tier/)).toBeVisible();
+  await expect(network.getByText(/Capacity-change accuracy and uncertainty remain unqualified/)).toBeVisible();
   await network.getByLabel('Compare metric').selectOption('drop_fraction');
-  await expect(network.getByText(/estimated zero change/)).toBeVisible();
+  await expect(summary.getByRole('row')).toHaveCount(5);
+  await network.getByLabel('Compare metric').selectOption('delay');
   await network.getByLabel('Inspect architecture').selectOption('GraphTransformer');
   await network.getByText('Inspect the largest estimated changes').click();
   const ranks = network.getByRole('table', { name: 'Ranked flow estimates' });
@@ -69,6 +76,7 @@ test('returns real provisional checkpoint estimates for a supported change', asy
 test('keeps the catalogue and 50-node workspace usable on a narrow screen', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(app);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   await page.getByLabel('Network size').selectOption('50');
   await page.getByRole('button', { name: /Inspect a larger network/ }).click();
   await expect(page.getByRole('region', { name: 'Configured network summary' })).toContainText('2,450 active flows');
@@ -85,6 +93,7 @@ test('plays the archived route and keeps the selected network and proposal acros
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(app);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   await page.getByRole('region', { name: 'GNNet examples' }).getByRole('button', { name: /Find a bottleneck/ }).click();
   const flow = page.getByRole('region', { name: 'Archived flow route' });
   await flow.getByRole('button', { name: 'Pick source on graph' }).click();

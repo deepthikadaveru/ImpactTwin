@@ -23,7 +23,7 @@ from ..studio_models import (
 )
 from .exact_network import compare_networks
 from .gnnet_examples import DESCRIPTION, EXAMPLES, analyze_gnnet, directed_capacities, load_example, source_root
-from .gnnet_forecast import InferenceUnavailable, forecast
+from .gnnet_forecast import PROVISIONAL_DOMAIN, InferenceUnavailable, forecast
 from .planner import baseline as lab_baseline
 from .studio_lab import bundle_zip, plan_bundle
 from .topology import PATH
@@ -377,7 +377,7 @@ def gnnet_prediction(document, project_id, payload, *, network=False):
         raise HTTPException(503, "Provisional model snapshots or local inference capacity are unavailable.") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"status": "provisional_research", "project_id": project_id,
+    return {"status": "provisional_research", "project_id": project_id, "eligibility": PROVISIONAL_DOMAIN,
             "source_configuration_sha256": document.provenance.configuration_sha256,
             "proposal": payload} | (outputs if network else {"outputs": outputs})
 

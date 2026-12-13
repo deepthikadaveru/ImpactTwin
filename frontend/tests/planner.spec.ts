@@ -6,6 +6,7 @@ const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 test('a first visit leads from baseline through a cost proposal to matched evidence', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
   await page.getByRole('button', { name: 'Open lab example' }).click();
   await page.getByRole('button', { name: 'Open verified lab planner' }).click();
   await expect(page.getByRole('heading', { name: 'Plan a network change' })).toBeVisible();

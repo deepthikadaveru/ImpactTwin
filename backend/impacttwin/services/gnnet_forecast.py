@@ -19,6 +19,12 @@ RUN = "gnnet-final-comparison/seed-20261212"
 INFERENCE = Lock()
 BATCH_SIZE = 24
 MAX_FITTED_HOPS = 6
+MAX_FITTED_LOAD = 2.267106
+PROVISIONAL_DOMAIN = {"nodes": [25, 50], "maximum_hops": MAX_FITTED_HOPS,
+                      "maximum_directed_offered_load_ratio": MAX_FITTED_LOAD,
+                      "proposal_capacity_range": [10_000, 100_000],
+                      "configuration": "curated_gnnet_explicit_routes", "paired_capacity_accuracy": "unverified",
+                      "uncertainty": "unqualified"}
 
 
 class InferenceUnavailable(RuntimeError):
@@ -60,12 +66,17 @@ def registry(root, imported=None):
         if manifest is not None and digest != entry["sha256"]:
             raise ValueError("The imported checkpoint checksum changed.")
         artifact = torch.load(BytesIO(payload), map_location="cpu", weights_only=True)
-        if artifact["name"] != name or artifact["config"].get("comparison_plan") != protocol:
+        config = artifact["config"]
+        if artifact["name"] != name or config.get("comparison_plan") != protocol:
             raise ValueError("The local checkpoint does not match the pinned research protocol.")
+        if manifest is not None and config.get("initialization_seed") != manifest["seed"]:
+            raise ValueError("The imported checkpoint seed differs from the registry.")
         calibration = artifact["calibration"]
-        model = build_candidate(name, artifact["config"]["hidden"], calibration)
+        model = build_candidate(name, config["hidden"], calibration)
         model.load_state_dict(artifact["model"])
-        models.append((name, model.eval(), calibration, digest))
+        models.append((model.eval(), calibration, {"architecture": name, "checkpoint_sha256": digest,
+                       "initialization_seed": config.get("initialization_seed"), "protocol_sha256": protocol,
+                       "tier": entry["stage"] + 1 if manifest else 1, "epoch": entry["epoch"] if manifest else None}))
     return models
 
 
@@ -123,19 +134,19 @@ def _forecast(document, proposal, network):
     for state in (graph, proposed):
         shared = _scenario_load(state, routes, traffic)
         # Shared per-node summaries can change even for a flow on a different link.
-        if max(shared[1][edge] / cap for edge, cap in shared[0].items()) > 2.267106:
+        if max(shared[1][edge] / cap for edge, cap in shared[0].items()) > MAX_FITTED_LOAD:
             raise ValueError("At least one directed link exceeds the observed fitted load envelope.")
         states.append((state, shared))
     imported = Path(settings.gnnet_research_model_dir).resolve() if settings.gnnet_research_model_dir else None
     models = registry(Path(settings.data_dir).resolve() / "processed", imported)
-    results = [{"architecture": name, "checkpoint_sha256": digest, "flows": []} for name, _, _, digest in models]
+    results = [metadata | {"flows": []} for _, _, metadata in models]
     with torch.inference_mode():
         for start in range(0, len(pairs), BATCH_SIZE):
             if network and not safe_headroom():
                 raise InferenceUnavailable("Network inference paused on the 1.5 GiB available-memory safeguard.")
             chunk = pairs[start:start + BATCH_SIZE]
             batches = [configuration_batch(state, routes, shared, chunk) for state, shared in states]
-            for (_, model, calibration, _), result in zip(models, results, strict=True):
+            for (model, calibration, _), result in zip(models, results, strict=True):
                 before, after = [decode(model(standardized(x, calibration), edges), calibration) for x, edges in batches]
                 if not (torch.isfinite(before).all() and torch.isfinite(after).all()):
                     raise RuntimeError("The checkpoint produced a nonfinite research estimate.")
@@ -148,5 +159,5 @@ def _forecast(document, proposal, network):
         return {"active_flows": len(active), "estimated_flows": len(supported),
                 "abstentions": [{"source": flow.route[0], "target": flow.route[-1], "hops": len(flow.route) - 1}
                                 for flow in candidates if len(flow.route) - 1 > MAX_FITTED_HOPS], "outputs": results}
-    return [{"architecture": result["architecture"], "checkpoint_sha256": result["checkpoint_sha256"],
-             "targets": result["flows"][0]["targets"]} for result in results]
+    return [metadata | {"targets": result["flows"][0]["targets"]}
+            for (_, _, metadata), result in zip(models, results, strict=True)]

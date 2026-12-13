@@ -129,9 +129,11 @@ def load_development(data_root, manifest_file):
     return load_evaluation(data_root, manifest, "validation")
 
 
-def load_evaluation(data_root, manifest, split, allowed_archives=None):
-    if manifest["split"] != split or split not in ("train", "validation"):
-        raise ValueError("Expected a fixed official validation manifest")
+def load_evaluation(data_root, manifest, split, allowed_archives=None, *, intensity_groups=False,
+                    allow_labelled_test=False):
+    splits = ("train", "validation", "test-with-labels") if allow_labelled_test else ("train", "validation")
+    if manifest["split"] != split or split not in splits:
+        raise ValueError("The requested evaluation partition is not enabled")
     requests = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     for group, records in manifest["groups"].items():
         for identity, index in records:
@@ -161,6 +163,9 @@ def load_evaluation(data_root, manifest, split, allowed_archives=None):
                 })
                 if split == "train":
                     tags[-1].add(f"archive:{archive}")
+                if intensity_groups:
+                    intensity = int(np.searchsorted([800, 1200, 1600], meta["intensity"], side="right"))
+                    tags[-1].add(f"intensity:{intensity}")
     if len(tags) != manifest["records"]:
         raise ValueError("Missed frozen development paths")
     groups = {name: torch.tensor([name in row for row in tags]).numpy() for name in set().union(*tags)}

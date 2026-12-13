@@ -95,6 +95,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--total-seconds", type=int, default=14400)
     parser.add_argument("--slice-seconds", type=int, default=900)
+    parser.add_argument("--evaluation-freeze", type=Path, help="Approved freeze for reserved evaluation")
     args = parser.parse_args()
     if min(args.total_seconds, args.slice_seconds) < 30:
         parser.error("At least 30 seconds per budget")
@@ -102,9 +103,9 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     with campaign_lock(args.out / "supervisor.lock"):
         finished = run(args, plan)
-    if finished and not (args.out / "independent-development.json").exists():
+    if finished and args.evaluation_freeze and not (args.out / "independent-development.json").exists():
         subprocess.run([sys.executable, str(Path(__file__).with_name("evaluate_gnnet_comparison.py")),
-                        "--plan", str(args.plan), "--run", str(args.out)], check=True)
+                        "--plan", str(args.plan), "--run", str(args.out), "--freeze", str(args.evaluation_freeze)], check=True)
 
 
 if __name__ == "__main__":
