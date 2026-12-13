@@ -13,7 +13,7 @@ type CapacityReview = { baseline: Load; proposed: Load; affected_flows: { source
   before_bottleneck: number; proposed_bottleneck: number }[] };
 type Forecast = { outputs: { architecture: string; checkpoint_sha256: string; targets: Record<string, Estimate> }[] };
 type Mode = 'Guided' | 'Advanced' | 'Research';
-type Alternative = { name: string; review: CapacityReview };
+type Alternative = { name: string; baseline_sha256: string; review: CapacityReview };
 const modes: Mode[] = ['Guided', 'Advanced', 'Research'];
 const units = (value: number) => Number(value.toPrecision(6)).toLocaleString();
 const pct = (value: number) => (value * 100).toFixed(1) + '%';
@@ -47,6 +47,9 @@ export default function GnnetWorkspace({ document, project, revision, planReques
   const [speed, setSpeed] = useState(950);
   const [alternativeName, setAlternativeName] = useState('');
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
+  const [alternativesLoading, setAlternativesLoading] = useState(true);
+  const [alternativeError, setAlternativeError] = useState('');
+  const [savingAlternative, setSavingAlternative] = useState(false);
   const inspector = useRef<HTMLElement>(null);
   const lastPlanRequest = useRef(planRequest);
   const clearForecast = () => { setForecast(undefined); setForecastError(''); };
@@ -65,6 +68,14 @@ export default function GnnetWorkspace({ document, project, revision, planReques
     const request = new AbortController();
     api<Analysis>(projectUrl(project) + '/gnnet-analysis?revision=' + revision, { signal: request.signal })
       .then(setAnalysis).catch((err) => { if (!request.signal.aborted) setError(err.message); });
+    return () => request.abort();
+  }, [project, revision]);
+  useEffect(() => {
+    const request = new AbortController();
+    api<Alternative[]>(projectUrl(project) + '/gnnet-alternatives?revision=' + revision, { signal: request.signal })
+      .then(setAlternatives)
+      .catch((err) => { if (!request.signal.aborted) setAlternativeError(err.message); })
+      .finally(() => { if (!request.signal.aborted) setAlternativesLoading(false); });
     return () => request.abort();
   }, [project, revision]);
   const current = document.flows.find((flow) => flow.route[0] === source && flow.route.at(-1) === target);
@@ -147,7 +158,35 @@ export default function GnnetWorkspace({ document, project, revision, planReques
     } catch (err) { setForecastError(err instanceof Error ? err.message : 'Provisional inference unavailable.'); }
     finally { setEstimating(undefined); }
   };
-  const locked = working || estimating !== undefined;
+  const saveAlternative = async () => {
+    const name = alternativeName.trim();
+    if (!review || !name || alternatives.some((item) => item.name === name)) return;
+    setSavingAlternative(true); setAlternativeError('');
+    const { source, destination, capacity } = review.proposed;
+    try {
+      const item = await api<Alternative>(projectUrl(project) + '/gnnet-alternatives', {
+        method: 'POST', body: JSON.stringify({ name, revision, source, target: destination, bandwidth: capacity }),
+      });
+      setAlternatives((saved) => [...saved, item]);
+      setAlternativeName('');
+    } catch (err) {
+      setAlternativeError(err instanceof Error ? err.message : 'Could not save the alternative.');
+    } finally { setSavingAlternative(false); }
+  };
+  const openAlternative = (item: Alternative) => {
+    const { source, destination, capacity } = item.review.proposed;
+    const connection = document.links.find((link) =>
+      (link.source === source && link.target === destination) ||
+      (link.reverse && link.source === destination && link.target === source));
+    if (!connection) return;
+    resetComparison();
+    select({ kind: 'link', id: connection.id });
+    setDirection(edgeKey(source, destination));
+    setCapacity(String(capacity));
+    setReview(item.review);
+    setProposedView(true);
+  };
+  const locked = working || estimating !== undefined || savingAlternative;
   const nextLink = routeLoads[step];
   const currentRouter = current?.route[step];
   const nextRouter = current?.route[step + 1];
@@ -335,26 +374,35 @@ export default function GnnetWorkspace({ document, project, revision, planReques
       </table></div>}
       {networkForecast && <GnnetForecastSummary data={networkForecast} source={source} target={target}
         chooseFlow={chooseFlow} locked={locked}/>}
+    </section>}
+    <section className="workspace-card gnnet-card" aria-label="Saved capacity alternatives">
       <details className="disclosure"><summary>Compare capacity alternatives</summary>
-        <p>Keep named calculations for this revision while the workspace is open. The comparison export includes them.</p>
-        <form className="gnnet-alternative-form" onSubmit={(event) => {
-          event.preventDefault();
-          const name = alternativeName.trim();
-          if (!name || alternatives.some((item) => item.name === name)) return;
-          setAlternatives([...alternatives, { name, review }]); setAlternativeName('');
+        <p>Alternatives are saved to this project revision and included in the comparison export.</p>
+        {alternativesLoading && <p>Loading saved alternatives…</p>}
+        {alternativeError && <p role="alert">{alternativeError}</p>}
+        {review && <form className="gnnet-alternative-form" onSubmit={(event) => {
+          event.preventDefault(); void saveAlternative();
         }}>
-          <label>Alternative name<input required maxLength={60} value={alternativeName} onChange={(event) => setAlternativeName(event.target.value)}/></label>
-          <button className="control" disabled={!alternativeName.trim() || alternatives.some((item) => item.name === alternativeName.trim())}>Keep alternative</button>
-        </form>
+          <label>Alternative name<input required maxLength={60} value={alternativeName} disabled={locked}
+            onChange={(event) => setAlternativeName(event.target.value)}/></label>
+          <button className="control" disabled={locked || alternativesLoading || !alternativeName.trim()
+            || alternatives.some((item) => item.name === alternativeName.trim())}>Keep alternative</button>
+        </form>}
         {alternatives.length > 0 && <div className="table-scroll"><table aria-label="Capacity alternatives">
           <thead><tr><th>Alternative</th><th>Directed link</th><th>Proposed capacity</th><th>Saved → proposed load</th><th>Flows using link</th></tr></thead>
-          <tbody>{alternatives.map(({ name, review: item }) => <tr key={name}>
-            <th scope="row">{name}</th><td>{item.proposed.source} → {item.proposed.destination}</td>
+          <tbody>{alternatives.map((alternative) => {
+            const { name, review: item } = alternative;
+            return <tr key={name}>
+            <th scope="row"><button type="button" className="control" disabled={locked} onClick={() => openAlternative(alternative)}
+              aria-label={`Open ${name}`}>{name}</button></th><td>{item.proposed.source} → {item.proposed.destination}</td>
             <td>{units(item.proposed.capacity)}</td><td>{pct(item.baseline.offered_load_ratio)} → {pct(item.proposed.offered_load_ratio)}</td>
             <td>{item.affected_flows.length}</td>
-          </tr>)}</tbody>
+          </tr>;
+          })}</tbody>
         </table></div>}
+        {!review && !alternativesLoading && alternatives.length === 0 && !alternativeError &&
+          <p>Compare a capacity change to save your first alternative.</p>}
       </details>
-    </section>}
+    </section>
   </div>;
 }

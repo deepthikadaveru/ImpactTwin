@@ -42,3 +42,12 @@ class NetworkRevision(Base):
     revision: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_json: Mapped[str] = mapped_column(Text)
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GnnetCapacityAlternative(Base):
+    __tablename__ = "gnnet_capacity_alternatives"
+    project_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    baseline_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), primary_key=True)
+    review_json: Mapped[str] = mapped_column(Text)

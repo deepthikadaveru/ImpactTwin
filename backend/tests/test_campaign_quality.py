@@ -156,13 +156,13 @@ def test_comparison_resumes_all_four_arms_with_equal_updates(tmp_path, monkeypat
 
     root = tmp_path / "train"
     root.mkdir()
-    archives = [root / f"archive-{i}" for i in range(4)]
+    archives = [root / f"archive-{i}" for i in range(5)]
     for archive in archives:
         archive.touch()
     plan = tmp_path / "plan.json.gz"
     plan.write_bytes(gzip.compress(json.dumps({
         "archives": {role: [archives[i].name] for i, role in enumerate(("selection", "calibration", "evaluation"))},
-        "groups": {"selection": {}}, "quotas": [1], "epochs": 4, "sampling_seed": 7,
+        "groups": {"selection": {}}, "quotas": [1, 2], "epochs": 4, "sampling_seed": 7,
         "initialization_seeds": [8, 9], "profile": {"choice": {"threads": 1, "paths_per_scenario": 3}},
     }).encode()))
     dev_manifest = tmp_path / "official-dev.json.gz"
@@ -175,14 +175,14 @@ def test_comparison_resumes_all_four_arms_with_equal_updates(tmp_path, monkeypat
     monkeypatch.setattr(runner, "host_available_bytes", lambda: 2**32)
 
     def archive_batches(path, *args):
-        assert path == archives[-1]
+        assert path in archives[3:]
         yield {"structure": "s", "routing": "r", "eligible": 50}, batch
 
     monkeypatch.setattr(runner, "visit_archive", archive_batches)
 
     def invoke(out, *options):
         monkeypatch.setattr(sys, "argv", ["comparison", "--out", str(out), "--manifest", str(dev_manifest),
-                                          "--comparison-plan", str(plan), "--quotas", "1", "--epochs", "4",
+                                          "--comparison-plan", str(plan), "--quotas", "1", "2", "--epochs", "4",
                                           "--paths-per-scenario", "3", "--sampling-seed", "7",
                                           "--initialization-seed", "8", "--stop-after-stage", "1", *options])
         runner.main()
@@ -192,6 +192,12 @@ def test_comparison_resumes_all_four_arms_with_equal_updates(tmp_path, monkeypat
     paused = invoke(tmp_path / "resume", "--pause-after-archives", "1")
     assert paused["stage"] == 0 and paused["cursor"] == 1
     resumed = invoke(tmp_path / "resume")
+    assert resumed["stage"] == 1 and resumed["epoch"] == resumed["cursor"] == 0
+    assert not list((tmp_path / "resume").glob("stage-1-*.pt"))
+    checkpoint = tmp_path / "resume" / "progress.pt"
+    durable = checkpoint.read_bytes()
+    invoke(tmp_path / "resume")
+    assert checkpoint.read_bytes() == durable
     assert set(resumed["arms"]) == set(MODEL_REGISTRY)
     for name, arm in uninterrupted["arms"].items():
         assert arm["updates"] == resumed["arms"][name]["updates"] == 4

@@ -1,7 +1,9 @@
 """Versioned graph workspaces using the same deterministic routing engine as the lab planner."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
 from ipaddress import IPv4Network
+import json
 from math import cos, pi, sin
 import re
 from uuid import uuid4
@@ -11,12 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 import networkx as nx
 from pydantic import Field, ValidationError
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import NetworkProject, NetworkRevision
+from ..models import GnnetCapacityAlternative, NetworkProject, NetworkRevision
 from ..schemas import NetworkState
-from ..gnnet_document import GnnetDocument, GnnetForecast, GnnetProposal
+from ..gnnet_document import GnnetAlternative, GnnetDocument, GnnetForecast, GnnetProposal
 from ..studio_models import (
     MAX_LINKS, MAX_NODES, Connection, Device, Name, ProjectCreate, ProjectSave,
     StudioModel, StudioReview, TopologyDocument, document_adapter,
@@ -348,7 +351,10 @@ def gnnet_analysis(project_id: str, revision: int, db: Session = Depends(get_db)
 
 @router.post("/{project_id}/gnnet-capacity-review")
 def gnnet_capacity_review(project_id: str, payload: GnnetProposal, db: Session = Depends(get_db)):
-    document = gnnet_snapshot(db, project_id, payload.revision)
+    return calculate_gnnet_capacity(gnnet_snapshot(db, project_id, payload.revision), project_id, payload)
+
+
+def calculate_gnnet_capacity(document, project_id, payload):
     pair = (payload.source, payload.target)
     before = next((row for row in analyze_gnnet(document)["links"]
                    if pair == (row["source"], row["destination"])), None)
@@ -366,6 +372,40 @@ def gnnet_capacity_review(project_id: str, payload: GnnetProposal, db: Session =
             "proposed": before | {"capacity": payload.bandwidth,
                                   "offered_load_ratio": before["offered_rate"] / payload.bandwidth},
             "affected_flows": affected, "routing": "explicit_routes_preserved"}
+
+
+def alternative_record(row):
+    return {"name": row.name, "baseline_sha256": row.baseline_sha256, "review": json.loads(row.review_json)}
+
+
+@router.get("/{project_id}/gnnet-alternatives")
+def gnnet_alternatives(project_id: str, revision: int, db: Session = Depends(get_db)):
+    document = gnnet_snapshot(db, project_id, revision)
+    fingerprint = sha256(document.model_dump_json().encode()).hexdigest()
+    rows = db.scalars(select(GnnetCapacityAlternative).filter_by(
+        project_id=project_id, revision=revision, baseline_sha256=fingerprint).order_by(GnnetCapacityAlternative.name))
+    return [alternative_record(row) for row in rows]
+
+
+@router.post("/{project_id}/gnnet-alternatives", status_code=201)
+def save_gnnet_alternative(project_id: str, payload: GnnetAlternative, db: Session = Depends(get_db)):
+    saved = snapshot(db, project_id, payload.revision)
+    document = saved["document"]
+    if not isinstance(document, GnnetDocument):
+        raise HTTPException(422, "This operation requires an explicit-route GNNet project.")
+    if saved["archived"]:
+        raise HTTPException(409, "Restore this project before saving comparisons.")
+    result = calculate_gnnet_capacity(document, project_id, payload)
+    entry = GnnetCapacityAlternative(project_id=project_id, revision=payload.revision, name=payload.name,
+                                     baseline_sha256=sha256(document.model_dump_json().encode()).hexdigest(),
+                                     review_json=json.dumps(result, allow_nan=False))
+    db.add(entry)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "This revision already has an alternative with that name.") from exc
+    return alternative_record(entry)
 
 
 def gnnet_prediction(document, project_id, payload, *, network=False):

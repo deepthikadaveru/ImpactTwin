@@ -87,3 +87,7 @@ class GnnetProposal(StudioModel):
 class GnnetForecast(GnnetProposal):
     flow_source: Id
     flow_target: Id
+
+
+class GnnetAlternative(GnnetProposal):
+    name: str = Field(min_length=1, max_length=60, pattern=r"^\S(?:.*\S)?$")

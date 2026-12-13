@@ -100,6 +100,30 @@ def test_gnnet_library_keeps_routes_units_and_revision_isolation(studio):
                        "flow_source": "0", "flow_target": "1"}).status_code in (422, 503)
 
 
+def test_named_gnnet_alternatives_preserve_revisions_and_calculated_evidence(studio):
+    from impacttwin.services.gnnet_examples import source_root
+
+    if not source_root().is_dir():
+        pytest.skip("Local GNNet archives are unavailable.")
+    example = f"{STUDIO}/gnnet-25-busy"
+    project = studio.post(example + "/duplicate").json()
+    url = f"{STUDIO}/{project['id']}"
+    peak = max(studio.get(url + "/gnnet-analysis", params={"revision": 1}).json()["links"],
+               key=lambda arc: arc["offered_load_ratio"])
+    payload = {"revision": 1, "source": peak["source"], "target": peak["destination"], "bandwidth": 5000}
+    calculated = studio.post(url + "/gnnet-capacity-review", json=payload).json()
+    saved = studio.post(url + "/gnnet-alternatives", json=payload | {"name": "Half capacity"})
+    assert saved.status_code == 201
+    row = saved.json()
+    assert row["review"] == calculated and len(row["baseline_sha256"]) == 64
+    assert studio.post(url + "/gnnet-alternatives", json=payload | {"name": "Half capacity"}).status_code == 409
+    assert studio.get(url).json()["document"] == project["document"]
+    assert studio.put(url, json={"revision": 1, "name": project["name"], "document": project["document"]}).status_code == 200
+    assert studio.get(url + "/gnnet-alternatives", params={"revision": 2}).json() == []
+    assert studio.get(url + "/gnnet-alternatives", params={"revision": 1}).json() == [row]
+    assert studio.get(example + "/gnnet-alternatives", params={"revision": 1}).json() == []
+
+
 def test_review_calculates_ecmp_and_offered_load_without_guessing(studio):
     project = create(studio)
     url = f"{STUDIO}/{project['id']}"

@@ -126,17 +126,18 @@ test('plays the archived route and keeps the selected network and proposal acros
   await capacity.fill(String(savedCapacity / 2));
   await inspector.getByRole('button', { name: 'Compare capacity' }).click();
   const comparison = page.getByRole('region', { name: 'Capacity comparison' });
+  const alternatives = page.getByRole('region', { name: 'Saved capacity alternatives' });
   await expect(comparison).toContainText('249.8%');
-  await comparison.getByText('Compare capacity alternatives', { exact: true }).click();
-  await comparison.getByLabel('Alternative name').fill('Half capacity');
-  await comparison.getByRole('button', { name: 'Keep alternative' }).click();
+  await alternatives.getByText('Compare capacity alternatives', { exact: true }).click();
+  await alternatives.getByLabel('Alternative name').fill('Half capacity');
+  await alternatives.getByRole('button', { name: 'Keep alternative' }).click();
+  await expect(alternatives.getByRole('button', { name: 'Open Half capacity' })).toBeVisible();
   await capacity.fill(String(savedCapacity * 2));
   await inspector.getByRole('button', { name: 'Compare capacity' }).click();
   await expect(comparison.getByLabel('Calculated cause and effect')).toContainText('62.4%');
-  await comparison.getByText('Compare capacity alternatives', { exact: true }).click();
-  await comparison.getByLabel('Alternative name').fill('Double capacity');
-  await comparison.getByRole('button', { name: 'Keep alternative' }).click();
-  await expect(comparison.getByRole('table', { name: 'Capacity alternatives' }).getByRole('row')).toHaveCount(3);
+  await alternatives.getByLabel('Alternative name').fill('Double capacity');
+  await alternatives.getByRole('button', { name: 'Keep alternative' }).click();
+  await expect(alternatives.getByRole('table', { name: 'Capacity alternatives' }).getByRole('row')).toHaveCount(3);
 
   const mode = page.getByRole('group', { name: 'Workspace mode' });
   await mode.getByRole('button', { name: 'Advanced' }).click();
@@ -155,4 +156,11 @@ test('plays the archived route and keeps the selected network and proposal acros
   await expect(comparison.getByLabel('Calculated cause and effect')).toContainText('62.4%');
   await expect(inspector.getByLabel('Proposed capacity (GNNet units)')).toHaveValue(String(savedCapacity * 2));
   await expect(flow.getByLabel('Flow source')).toHaveValue('2');
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await page.getByRole('region', { name: 'GNNet examples' }).getByRole('button', { name: /Find a bottleneck/ }).click();
+  await alternatives.getByText('Compare capacity alternatives', { exact: true }).click();
+  await alternatives.getByRole('button', { name: 'Open Half capacity' }).click();
+  await expect(comparison.getByLabel('Calculated cause and effect')).toContainText('249.8%');
+  await expect(inspector.getByLabel('Proposed capacity (GNNet units)')).toHaveValue(String(savedCapacity / 2));
 });
