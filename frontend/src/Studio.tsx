@@ -28,8 +28,8 @@ const nextPort = (links: Connection[], id: string) => {
   return 'eth' + i;
 };
 
-export default function Studio({ showLabPlanner, onGnnetSelected, planRequest }: {
-  showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number;
+export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, entry }: {
+  showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number; entry?: { action: 'atlas' | 'import' | 'build'; serial: number };
 }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [saved, setSaved] = useState<Snapshot | null>(null);
@@ -233,6 +233,17 @@ export default function Studio({ showLabPlanner, onGnnetSelected, planRequest }:
   const routeFor = (side: 'baseline' | 'proposed') => review?.[side].flows.find((row) => row.source === source && row.destination === destination);
   const visibleDoc = showing === 'baseline' && saved ? saved.document : document;
   const openProject = (id: string) => { if (confirmDiscard()) void run(() => open(id)); };
+  const handledEntry = useRef(0);
+  useEffect(() => {
+    if (!entry || entry.serial === handledEntry.current) return;
+    handledEntry.current = entry.serial;
+    if (!confirmDiscard()) return;
+    if (entry.action === 'import') { fileInput.current?.click(); return; }
+    setSaved(null); setHistory(null); setError(''); setNotice('');
+    if (entry.action === 'build' && createPanel.current) {
+      createPanel.current.open = true; createPanel.current.querySelector('input')?.focus();
+    }
+  }, [entry]);
   const browse = () => { if (confirmDiscard()) { setSaved(null); setHistory(null); setError(''); setNotice(''); } };
   return <>
     <div className="planner-title"><div><h1>Network Studio</h1><p>Understand a network before changing it.</p></div>
