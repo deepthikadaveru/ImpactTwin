@@ -28,8 +28,8 @@ const nextPort = (links: Connection[], id: string) => {
   return 'eth' + i;
 };
 
-export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, entry }: {
-  showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number; entry?: { action: 'atlas' | 'import' | 'build'; serial: number };
+export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, entry, onSnapshot }: {
+  onSnapshot?: (snapshot: Snapshot | null) => void; showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number; entry?: { action: 'atlas' | 'import' | 'build' | 'project'; serial: number; id?: string };
 }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [saved, setSaved] = useState<Snapshot | null>(null);
@@ -60,6 +60,7 @@ export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, e
   const readOnly = !!(saved?.example || saved?.archived || busy);
   const isGnnet = saved?.document.format === 'impacttwin.gnnet.v1';
   useEffect(() => onGnnetSelected(isGnnet), [isGnnet, onGnnetSelected]);
+  useEffect(() => onSnapshot?.(saved), [saved, onSnapshot]);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -238,6 +239,7 @@ export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, e
     if (!entry || entry.serial === handledEntry.current) return;
     handledEntry.current = entry.serial;
     if (!confirmDiscard()) return;
+    if (entry.action === 'project' && entry.id) { void run(() => open(entry.id!)); return; }
     if (entry.action === 'import') { fileInput.current?.click(); return; }
     setSaved(null); setHistory(null); setError(''); setNotice('');
     if (entry.action === 'build' && createPanel.current) {
