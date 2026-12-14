@@ -6,14 +6,15 @@ import Planner from './Planner';
 import Studio from './Studio';
 import ResearchReview from './ResearchReview';
 import './planner.css';
-import { Academy, Discovery, FieldGuide } from './ImmersiveExperience';
+import { Discovery } from './ImmersiveExperience';
+import AcademyReview from './AcademyReview';
 import './immersive.css';
 import DatasetReview, { type CatalogSelection } from './DatasetReview';
 import { AnalyzerReview, PredictionReview } from './AnalysisReview';
 import type { Snapshot } from './studioTypes';
 import './review.css';
 
-type Page='Home'|'Academy'|'Dataset Explorer'|'Network Designer'|'Network Analyzer'|'Performance Prediction'|'What-If Analysis'|'Digital Twin'|'My Projects'|'Experiment History'|'About'|'Glossary';
+type Page='Home'|'Academy'|'Dataset Explorer'|'Network Designer'|'Network Analyzer'|'Performance Prediction'|'What-If Analysis'|'Digital Twin'|'My Projects'|'Experiment History'|'About';
 const steps: Page[]=['Dataset Explorer','Network Analyzer','Performance Prediction','What-If Analysis','Digital Twin'];
 const stepNames=['Explore','Understand','Predict','Experiment','Verify'];
 export default function App(){
@@ -33,13 +34,12 @@ export default function App(){
  return <div className="administrator immersive-app rv-shell rv-horizontal">
  <header className="rv-masthead"><button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/>ImpactTwin</button>
  <nav aria-label="Main navigation" className="rv-editions"><button aria-current={page==='Academy'?'page':undefined} onClick={()=>navigate('Academy')}>Learn</button><button aria-current={steps.includes(page)||page==='Network Designer'?'page':undefined} onClick={()=>navigate('Dataset Explorer')}>Studio</button><button aria-current={page==='About'?'page':undefined} onClick={()=>navigate('About')}>About</button></nav>
- <label className="rv-library"><span>Your work</span><select aria-label="Your work" value={['My Projects','Experiment History','Glossary','Network Designer'].includes(page)?page:''} onChange={e=>{if(e.target.value)navigate(e.target.value as Page)}}><option value="">Library ▾</option><option>My Projects</option><option>Experiment History</option><option>Network Designer</option><option>Glossary</option></select></label></header>
- <main className="rv-content">
+ <label className="rv-library"><span>Your work</span><select aria-label="Your work" value={['My Projects','Experiment History','Network Designer'].includes(page)?page:''} onChange={e=>{if(e.target.value)navigate(e.target.value as Page)}}><option value="">Library ▾</option><option>My Projects</option><option>Experiment History</option><option>Network Designer</option></select></label></header>
+ <main className={'rv-content'+(page==='Academy'?' ac-page':'')}>
  {(steps.includes(page)||page==='Network Designer')&&<><div className="rv-context"><span className="rv-context-label">WORKING NETWORK</span><strong>{catalog?'GNNet · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'Choose a network from the collection'}</strong>{catalog&&<button className="rv-text-link" onClick={()=>setCatalog(undefined)}>Clear selection</button>}</div><nav className="rv-journey" aria-label="Network workflow">{steps.map((p,i)=><button key={p} aria-current={page===p?'step':undefined} onClick={()=>go(p)}><span className="rv-step-num">0{i+1}</span><span>{stepNames[i]}</span><small>{p}</small></button>)}</nav></>}
  {error&&<p role="alert" className="inline-error">{error}</p>}
  {page==='Home'&&<><section className="rv-heading"><small>NETWORK CHANGE IMPACT PREDICTION</small><h1>Know what happens before you make a change.</h1></section><Discovery open={enter}/></>}
- <div hidden={page!=='Academy'}><Academy explore={()=>enter('atlas')}/></div>
- {page==='Glossary'&&<FieldGuide learn={()=>navigate('Academy')}/>}
+ <div hidden={page!=='Academy'}><AcademyReview explore={()=>enter('atlas')}/></div>
  <div hidden={page!=='Dataset Explorer'}><DatasetReview onOpen={(value,destination)=>{setCatalog(value);navigate(destination)}} onProject={id=>{setCatalog(undefined);openProject(id)}}/></div>
  <div hidden={page!=='Network Designer'}><Studio showLabPlanner={()=>navigate('What-If Analysis')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry} onSnapshot={setSnapshot}/></div>
  <div hidden={page!=='Network Analyzer'}>{catalog?<AnalyzerReview key={catalog.id} value={catalog} predict={()=>navigate('Performance Prediction')} plan={()=>navigate('What-If Analysis')}/>:<section className="rv-panel"><h1>Choose a network to analyze</h1><p>Open an actual dataset configuration or use the existing project designer for custom-network route review.</p><button className="action" onClick={()=>navigate('Dataset Explorer')}>Browse dataset</button><button className="control" onClick={()=>navigate('Network Designer')}>Open project designer</button></section>}</div>
