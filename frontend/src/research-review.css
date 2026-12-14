@@ -95,3 +95,21 @@
 .rr-paper-audit details>p,.rr-paper-audit details>.rr-links{margin-top:15px}
 .rr-paper .rr-footer{border:0;padding:18px 0}
 @media(max-width:700px){.rr-paper-models{grid-template-columns:1fr}.rr-paper .rr-bar-row{grid-template-columns:minmax(0,1fr) auto}.rr-paper-title{padding-top:18px}.rr-paper-section{padding:23px 0}}
+
+/* About page readability: keep the report compact without shrinking its text. */
+.about-impact.rr-paper{max-width:1160px}
+.about-impact .rr-paper-title>small{font-size:14px}
+.about-impact .rr-paper-title h1{font-size:clamp(36px,4.5vw,60px)}
+.about-impact .rr-paper-title p{font-size:18px;line-height:1.65}
+.about-impact .rr-paper-section h2{font-size:clamp(28px,3vw,36px)}
+.about-impact .rr-paper-section p{font-size:18px;line-height:1.7;max-width:85ch}
+.about-impact .rr-paper-section h3{font-size:21px;line-height:1.35}
+.about-impact .rr-paper-models small{font-size:14px}
+.about-impact .rr-paper-section p.rr-paper-note{font-size:15px;line-height:1.65}
+.about-impact .rr-stat strong{font-size:clamp(30px,3.6vw,44px)}
+.about-impact .rr-stat b{font-size:16px;line-height:1.4}
+.about-impact .rr-table table{font-size:16px}
+.about-impact .rr-table thead th{font-size:15px}
+.about-impact .rr-links a{font-size:16px;line-height:1.5}
+.about-impact .rr-footer{font-size:14px}
+@media(max-width:700px){.about-impact .rr-paper-section p{font-size:17px}.about-impact .rr-paper-title p{font-size:17px}.about-impact .rr-flow-step{padding:18px}.about-impact .rr-stat b{font-size:14px}}
