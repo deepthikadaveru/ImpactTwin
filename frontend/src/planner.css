@@ -1,4 +1,4 @@
-.administrator{--ink:#182933;--sub:#536672;--rule:#d6e2e7;--accent:#096a5c;--wash:#edf6f4;--amber:#9c541f;min-height:100vh;background:#f3f7f8;color:var(--ink);font:15px/1.5 'DM Sans',system-ui,sans-serif}
+.administrator{--ink:#182933;--sub:#536672;--rule:#d6e2e7;--accent:#096a5c;--wash:#edf6f4;--amber:#9c541f;min-height:100vh;background:#f3f7f8;color:var(--ink);font:500 15px/1.5 'DM Sans',system-ui,sans-serif}
 .administrator :is(button,a,input,select,summary):focus-visible{outline:3px solid #2080ad;outline-offset:3px}
 .administrator h1,.administrator h2,.administrator h3{font-family:Manrope,'DM Sans',sans-serif;line-height:1.2;margin:0;letter-spacing:-.025em}
 .administrator h1{font-size:clamp(29px,3.6vw,46px);font-weight:800;letter-spacing:-.045em}
