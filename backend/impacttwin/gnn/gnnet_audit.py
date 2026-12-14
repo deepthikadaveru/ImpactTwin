@@ -109,6 +109,14 @@ def _matrix(line, width, npaths):
     return value.reshape(npaths, width)
 
 
+def directed_port_matrix(raw, node_count, edges):
+    entries = raw.rstrip(";").split(";")
+    indices = [int(source) * node_count + int(target) for source, target in edges]
+    if len(entries) != node_count**2 or set(indices) != {i for i, cell in enumerate(entries) if cell != "-1"}:
+        raise ValueError("Directed port measurements do not match the configured links.")
+    return _matrix("|" + ";".join(entries[index] for index in indices), 8, len(indices))
+
+
 def _traffic_audit(line, npaths):
     # Poisson/binomial rows have nine fields. Match the exact inactive marker
     # with delimiter guards before padding it for fixed-width parsing.

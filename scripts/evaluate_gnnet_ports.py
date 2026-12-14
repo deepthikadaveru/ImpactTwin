@@ -14,7 +14,8 @@ from sklearn.isotonic import IsotonicRegression
 
 from impacttwin.gnn.gnnet import _with_bandwidth_overrides
 from impacttwin.gnn.gnnet_audit import (
-    MEMBERS, _archive_members, _bandwidths, _matrix, _routing_layout, _topology, _traffic_audit, training_inventory,
+    MEMBERS, _archive_members, _bandwidths, _matrix, _routing_layout, _topology, _traffic_audit,
+    directed_port_matrix, training_inventory,
 )
 from run_gnnet_robustness import peak_working_set
 
@@ -37,11 +38,7 @@ def read_ports(archive, limit):
         if override:
             capacity = _bandwidths(_with_bandwidth_overrides(graph, archive.parent / "links_bw" / override[0]), edges)
         n = len(graph)
-        entries = ports.rstrip(";").split(";")
-        indices = [src * n + dst for src, dst in edges]
-        if len(entries) != n*n or set(indices) != {i for i, cell in enumerate(entries) if cell != "-1"}:
-            raise ValueError(f"Directed port identity mismatch at {archive}:{row}")
-        labels = _matrix("|" + ";".join(entries[i] for i in indices), 8, len(edges))
+        labels = directed_port_matrix(ports, n, edges)
         _, rate, packets, _, _ = _traffic_audit(traffic, n*n)
         load = np.bincount(edge, weights=rate[pair], minlength=len(edges)) / capacity
         src, dst = np.asarray(edges).T

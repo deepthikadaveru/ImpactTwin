@@ -19,6 +19,7 @@ EXAMPLES = {
     "gnnet-35": ("35-node · Follow shared traffic", 35, 18, "18"),
     "gnnet-50": ("50-node · Inspect a larger network", 50, 5, "5"),
 }
+DEMO_ARCHIVES = tuple(f"{size}/results_{size}_400-2000_0_24.tar.gz" for size in range(25, 51, 5))
 DESCRIPTION = "GNNet simulator configuration with archived routes and traffic."
 RESERVATION = Path(__file__).resolve().parents[3] / "docs/experiments/gnnet-campaign/final-protocol.json.gz"
 
@@ -31,7 +32,7 @@ def reserved_archives():
 
 def child_file(directory, name):
     path = (directory / name).resolve()
-    if path.parent != directory.resolve():
+    if path.parent != directory:
         raise ValueError("GNNet configuration references a file outside its expected directory.")
     return path
 
@@ -40,14 +41,32 @@ def child_file(directory, name):
 def load_example(root, example_id):
     _, size, row, expected_id = EXAMPLES[example_id]
     key = f"{size}/results_{size}_400-2000_0_24.tar.gz"
-    if key in reserved_archives():
-        raise ValueError("Reserved GNNet archive cannot be used as a product example.")
-    archive = root / key
-    members = _archive_members(archive, ("input_files.txt", "traffic.txt"))
+    return load_configuration(root, key, row, expected_id)
+
+
+def approved_archive_key(key):
+    return key in DEMO_ARCHIVES and key not in reserved_archives()
+
+
+def demonstration_archive(root, key):
+    root = root.resolve()
+    if not approved_archive_key(key) or root.name != "gnnet-ch21-dataset-train":
+        raise ValueError("Archive is outside the approved GNNet demonstration scope.")
+    archive = (root / key).resolve()
+    if archive != root / key:
+        raise ValueError("GNNet demonstration archive must use its original training path.")
+    return archive
+
+
+def load_configuration(root, key, row, expected_id=None, *, members=None):
+    archive = demonstration_archive(root, key)
+    size = int(key.split("/")[0])
+    if members is None:
+        members = _archive_members(archive, ("input_files.txt", "traffic.txt"))
     reference = members["input_files.txt"][row]
     workload = members["traffic.txt"][row]
     identity, graph_name, routing_name, *override = reference.split(";")
-    if identity != expected_id or len(override) > 1:
+    if (expected_id is not None and identity != expected_id) or len(override) > 1:
         raise ValueError("The catalogued GNNet scenario identity changed.")
     graph_path = child_file(archive.parent / "graphs", graph_name)
     route_path = child_file(archive.parent / "routings", routing_name)

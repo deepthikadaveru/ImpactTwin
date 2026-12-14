@@ -89,6 +89,72 @@ def forecast(document, proposal, *, network=False):
         INFERENCE.release()
 
 
+def configured_graph(document):
+    graph = nx.DiGraph()
+    graph.add_nodes_from(int(node.id) for node in document.nodes)
+    for link in document.links:
+        a, b = int(link.source), int(link.target)
+        graph.add_edge(a, b, bandwidth=link.forward.bandwidth)
+        if link.reverse:
+            graph.add_edge(b, a, bandwidth=link.reverse.bandwidth)
+    routes = {(int(row.route[0]), int(row.route[-1])): list(map(int, row.route)) for row in document.flows}
+    traffic = [(0., 0.)] * (len(graph) ** 2)
+    for row in document.flows:
+        a, b = int(row.route[0]), int(row.route[-1])
+        traffic[a * len(graph) + b] = (row.offered_rate, row.packet_size)
+    return graph, routes, traffic
+
+
+def configured_models():
+    imported = Path(settings.gnnet_research_model_dir).resolve() if settings.gnnet_research_model_dir else None
+    return registry(Path(settings.data_dir).resolve() / "processed", imported)
+
+
+def predict_configuration(document):
+    """Predict an unchanged catalog baseline using configuration fields alone."""
+    import torch
+    from ..gnn.campaign import TARGETS, configuration_batch
+    from ..gnn.campaign_quality import decode, standardized
+
+    if not safe_headroom() or not INFERENCE.acquire(blocking=False):
+        raise InferenceUnavailable("GNNet CPU inference requires 1.5 GiB available and an idle inference worker.")
+    try:
+        graph, routes, traffic = configured_graph(document)
+        shared = _scenario_load(graph, routes, traffic)
+        if not 25 <= len(graph) <= 50 or not shared[0] or any(
+            shared[1][edge] / capacity > MAX_FITTED_LOAD for edge, capacity in shared[0].items()
+        ):
+            raise ValueError("The network size or configured link load falls outside the fitted GNNet envelope.")
+        active = [flow for flow in document.flows if flow.offered_rate > 0]
+        supported = [flow for flow in active if len(flow.route) - 1 <= MAX_FITTED_HOPS]
+        if not supported:
+            raise ValueError("No active flow has a route in the fitted GNNet envelope.")
+        pairs = [(int(flow.route[0]), int(flow.route[-1]), flow.offered_rate, flow.packet_size)
+                 for flow in supported]
+        models = configured_models()
+        outputs = [metadata | {"flows": []} for _, _, metadata in models]
+        with torch.inference_mode():
+            for start in range(0, len(pairs), BATCH_SIZE):
+                if not safe_headroom():
+                    raise InferenceUnavailable("Network inference paused on the available-memory safeguard.")
+                chunk = pairs[start:start + BATCH_SIZE]
+                features, edges = configuration_batch(graph, routes, shared, chunk)
+                for (model, calibration, _), result in zip(models, outputs, strict=True):
+                    estimates = decode(model(standardized(features, calibration), edges), calibration)
+                    if not torch.isfinite(estimates).all():
+                        raise RuntimeError("The checkpoint produced a nonfinite research estimate.")
+                    result["flows"].extend(
+                        {"source": str(src), "target": str(dst), "targets": dict(zip(TARGETS, values, strict=True))}
+                        for (src, dst, _, _), values in zip(chunk, estimates.tolist(), strict=True)
+                    )
+        return {"status": "provisional", "uncertainty": "unqualified", "active_flows": len(active),
+                "estimated_flows": len(supported), "outputs": outputs,
+                "abstentions": [{"source": flow.route[0], "target": flow.route[-1], "reason": "route_exceeds_six_hops"}
+                                for flow in active if len(flow.route) - 1 > MAX_FITTED_HOPS]}
+    finally:
+        INFERENCE.release()
+
+
 def _forecast(document, proposal, network):
     if not safe_headroom():
         raise InferenceUnavailable("Provisional inference requires at least 1.5 GiB of available laptop memory.")
@@ -107,18 +173,7 @@ def _forecast(document, proposal, network):
     supported = [flow for flow in candidates if len(flow.route) - 1 <= MAX_FITTED_HOPS]
     if not supported or not 10_000 <= proposal.bandwidth <= 100_000:
         raise ValueError("The requested routes or proposed capacity fall outside the fitted GNNet envelope.")
-    graph = nx.DiGraph()
-    graph.add_nodes_from(int(node.id) for node in document.nodes)
-    for link in document.links:
-        a, b = int(link.source), int(link.target)
-        graph.add_edge(a, b, bandwidth=link.forward.bandwidth)
-        if link.reverse:
-            graph.add_edge(b, a, bandwidth=link.reverse.bandwidth)
-    routes = {(int(row.route[0]), int(row.route[-1])): list(map(int, row.route)) for row in document.flows}
-    traffic = [(0., 0.)] * (len(graph) ** 2)
-    for row in document.flows:
-        a, b = int(row.route[0]), int(row.route[-1])
-        traffic[a * len(graph) + b] = (row.offered_rate, row.packet_size)
+    graph, routes, traffic = configured_graph(document)
     link = int(proposal.source), int(proposal.target)
     if not graph.has_edge(*link):
         raise ValueError("Select an existing directed connection.")
@@ -137,8 +192,7 @@ def _forecast(document, proposal, network):
         if max(shared[1][edge] / cap for edge, cap in shared[0].items()) > MAX_FITTED_LOAD:
             raise ValueError("At least one directed link exceeds the observed fitted load envelope.")
         states.append((state, shared))
-    imported = Path(settings.gnnet_research_model_dir).resolve() if settings.gnnet_research_model_dir else None
-    models = registry(Path(settings.data_dir).resolve() / "processed", imported)
+    models = configured_models()
     results = [metadata | {"flows": []} for _, _, metadata in models]
     with torch.inference_mode():
         for start in range(0, len(pairs), BATCH_SIZE):
