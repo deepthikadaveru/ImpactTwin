@@ -87,3 +87,31 @@
 .rv-detail .rv-graph{max-height:48vh}.rv-detail .rv-graph svg{max-height:48vh}
 @media(max-width:1000px){.rv-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.rv-journey button{grid-template-columns:1fr}.rv-journey .rv-step-num{grid-row:auto}.rv-journey small{display:none}}
 @media(max-width:600px){.rv-masthead{flex-wrap:wrap;gap:10px}.rv-library span{display:none}.rv-masthead .rv-brand{font-size:20px}.rv-editions{order:3;width:100%;justify-content:space-between}.rv-journey button{padding:9px 4px;font-size:11px}.rv-gallery{grid-template-columns:1fr}.rv-journey .rv-step-num{font-size:18px}}
+
+/* Engineering diagrams use a paper-like canvas; Academy art is unaffected. */
+.rv-picture{min-width:0;--picture-bg:#FCFBF6}
+.rv-picture.rv-picture-dark{--picture-bg:#102923}
+.rv-picture .rv-graph{background-color:var(--picture-bg);background-image:radial-gradient(#9caf9d55 .7px,transparent .7px);background-size:16px 16px;border:1px solid #c5d0c2}
+.rv-network-tile .rv-picture{width:100%}
+.rv-network-tile .rv-graph{border:0;border-bottom:1px solid #c5d0c2}
+.rv-picture-tools{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:8px 0;flex-wrap:wrap}
+.rv-picture-tools label{display:flex;flex-direction:row;align-items:center;gap:8px}
+.rv-picture-caption{font-size:12px;color:#526b5d;padding:8px 2px}
+.rv-tile-info .rv-load-hot{color:#a13f32;font-weight:650}
+.rv-tile-info .rv-load-normal{color:#39765a;font-weight:650}
+.rv-shell .studio-canvas.rv-canvas-light{background:#FCFBF6;color:#183A34;border-color:#b9c8b6}
+.rv-shell .studio-canvas.rv-canvas-light .studio-flow{background:#FCFBF6}
+.rv-shell .studio-canvas.rv-canvas-light .studio-canvas-bar{background:#e9eee2;border-color:#b9c8b6}
+.rv-shell .studio-canvas.rv-canvas-light .studio-canvas-bar small,.rv-shell .studio-canvas.rv-canvas-light .studio-canvas-bar label,.rv-shell .studio-canvas.rv-canvas-light .studio-legend{color:#365e49}
+.rv-shell .studio-canvas.rv-canvas-light .studio-canvas-bar :is(.control,select){background:#fcfbf6;color:#183A34;border-color:#a9bda9}
+.rv-shell .rv-engineering-canvas .studio-flow .react-flow__node{width:88px}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device{display:flex;flex-direction:column;gap:3px;justify-content:center;align-items:center;padding:3px 4px;border:1px solid transparent;background:transparent;max-width:88px;min-height:58px;box-shadow:none;border-radius:8px;color:inherit}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device b{font-size:12px;max-width:100%;line-height:1.3;text-align:center;padding:1px 4px;border-radius:3px;background:#fcfbf6;color:#183a34}
+.rv-shell .rv-engineering-canvas.rv-canvas-dark .studio-device.rv-device b{background:#102923;color:#f5f3eb}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device.path-device,.rv-shell .rv-engineering-canvas .react-flow__node.selected .studio-device.rv-device{outline:2px solid #b57919;outline-offset:1px;background:#edbc7633}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device.packet-device{outline:3px solid #b57919;background:#edbc7677}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device-compact{min-height:35px}
+.rv-shell .rv-engineering-canvas .studio-device.rv-device-compact b{font-size:9px}
+.rv-shell .rv-engineering-canvas .studio-flow .react-flow__edge-path{transition:stroke .15s}
+.rv-device-glyph{flex:none;display:block;overflow:visible}
+@media(prefers-reduced-motion:reduce){.rv-network-tile,.rv-shell .rv-engineering-canvas .studio-flow .react-flow__edge-path{transition:none}}
