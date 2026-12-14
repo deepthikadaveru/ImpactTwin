@@ -43,9 +43,9 @@ export function NetworkPicture({ document, selected, onSelect, route = [], load 
  })}
  {document.nodes.map(n=>{const p=points.get(n.id);if(!p)return null;const label='R'+n.name;
  return <g key={n.id} transform={'translate('+p.x+' '+p.y+')'} opacity={route.length&&!route.includes(n.id)?.35:1} onClick={()=>onSelect?.(n.id)} style={{cursor:onSelect?'pointer':'default'}}>
- <title>{'Router '+n.name}</title>{selected===n.id&&<circle r={glyphSize*.68} fill="#F18C78" opacity=".5"/>}
+ <title>{'Router '+n.name}</title>{selected===n.id&&<circle r={glyphSize*.68} fill="#F49B85" opacity=".5"/>}
  <g transform={'translate('+(-glyphSize/2)+' '+(-glyphSize*.4)+')'}><DeviceGlyph size={glyphSize}/></g>
- {(!thumbnail&&(document.nodes.length<=50||selected===n.id||route.includes(n.id)))&&<text x="0" y={glyphSize*.4+11} fill={dark?'#F5F3EB':'#183A34'} fontSize="10" fontWeight="600" textAnchor="middle" paintOrder="stroke" stroke={dark?'#102923':'#FCFBF6'} strokeWidth="3">{label}</text>}
+ {(!thumbnail&&(document.nodes.length<=50||selected===n.id||route.includes(n.id)))&&<text x="0" y={glyphSize*.4+11} fill={dark?'#FAF7EF':'#18352C'} fontSize="10" fontWeight="600" textAnchor="middle" paintOrder="stroke" stroke={dark?'#123D32':'#FFFCF6'} strokeWidth="3">{label}</text>}
  </g>})}
  </svg></div>
  {!thumbnail&&<p className="rv-picture-caption">{layout==='organized'?'Connectivity-based layout. Device positions are visual only.':'Original archived coordinates.'} {load?'Rust highlights links with at least 100% offered load.':'All original connections retained.'}</p>}
