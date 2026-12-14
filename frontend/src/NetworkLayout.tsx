@@ -59,13 +59,13 @@ export function organizedPositions(graph:Graph):Map<string,Point>{
 export function DeviceGlyph({ kind='router', size=38 }: {kind?:'router'|'endpoint';size?:number}){
  return <svg width={size} height={size*.8} viewBox="0 0 48 38" aria-hidden="true" className="rv-device-glyph">
  {kind==='router'?<>
- <path d="M3 11V25C3 37 45 37 45 25V11" fill="#39765A" stroke="#183A34" strokeWidth="1.4"/>
- <ellipse cx="24" cy="11" rx="21" ry="9" fill="#B6DCB7" stroke="#183A34" strokeWidth="1.4"/>
- <path d="M10 11H38M24 4V18M10 11l5-3m-5 3 5 3m23-3-5-3m5 3-5 3M24 4l-4 3m4-3 4 3m-4 11-4-3m4 3 4-3" stroke="#183A34" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+ <path d="M3 11V25C3 37 45 37 45 25V11" fill="#39765A" stroke="#18352C" strokeWidth="1.4"/>
+ <ellipse cx="24" cy="11" rx="21" ry="9" fill="#B6DCB7" stroke="#18352C" strokeWidth="1.4"/>
+ <path d="M10 11H38M24 4V18M10 11l5-3m-5 3 5 3m23-3-5-3m5 3-5 3M24 4l-4 3m4-3 4 3m-4 11-4-3m4 3 4-3" stroke="#18352C" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
  <circle cx="12" cy="25" r="1.8" fill="#DDF2D6"/><circle cx="18" cy="27" r="1.8" fill="#DDF2D6"/>
  </>:<>
- <rect x="4" y="2" width="40" height="28" rx="3" fill="#39765A" stroke="#183A34"/>
- <rect x="8" y="6" width="32" height="20" rx="1" fill="#D8E9DC"/><path d="M24 30v5M15 36h18" stroke="#183A34" strokeWidth="3" strokeLinecap="round"/>
+ <rect x="4" y="2" width="40" height="28" rx="3" fill="#39765A" stroke="#18352C"/>
+ <rect x="8" y="6" width="32" height="20" rx="1" fill="#D8E9DC"/><path d="M24 30v5M15 36h18" stroke="#18352C" strokeWidth="3" strokeLinecap="round"/>
  </>}
  </svg>;
 }
