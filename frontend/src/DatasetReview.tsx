@@ -3,41 +3,53 @@ import { Shuffle, Search, ArrowRight } from 'lucide-react';
 import { api } from './api';
 import type { GnnetDocument, Snapshot } from './studioTypes';
 import './review.css';
+import { organizedPositions, DeviceGlyph, type LayoutMode } from './NetworkLayout';
 
 const root = '/api/dataset-explorer';
 export type CatalogSelection = { id: string; document: GnnetDocument };
-type Item = { id: string; node_count: number; active_flows: number; provenance: { archive: string; row: number; graph: string } };
+type Item = { id: string; node_count: number; active_flows: number; max_directed_offered_load_ratio: number; max_active_route_hops: number; provenance: { archive: string; row: number; graph: string } };
 type Preview = { nodes: GnnetDocument['nodes']; links: GnnetDocument['links'] };
 type Results = { total: number; items: Item[]; limit: number; offset: number };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-export function NetworkPicture({ document, selected, onSelect, route = [], load = false }: {
- document: GnnetDocument; selected?: string; onSelect?: (id: string) => void; route?: string[]; load?: boolean;
+export function NetworkPicture({ document, selected, onSelect, route = [], load = false, thumbnail = false }: {
+ document: GnnetDocument; selected?: string; onSelect?: (id: string) => void; route?: string[]; load?: boolean; thumbnail?: boolean;
 }) {
+ const [layout,setLayout]=useState<LayoutMode>('organized'),[dark,setDark]=useState(false);
  const points = useMemo(() => {
-  const xs = document.nodes.map(n => n.x), ys = document.nodes.map(n => n.y);
-  const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(1, Math.max(...xs)-left), h = Math.max(1, Math.max(...ys)-top);
-  const scale = Math.min(700/w, 390/h);
-  return new Map(document.nodes.map(n => [n.id, {x: 30+(700-w*scale)/2+(n.x-left)*scale,y:30+(390-h*scale)/2+(n.y-top)*scale}]));
- }, [document]);
- const rates = useMemo(() => {
-  const result = new Map<string,number>();
-  for(const f of document.flows) for(let i=1;i<f.route.length;i++){
-    const key=JSON.stringify([f.route[i-1],f.route[i]]);
-    result.set(key,(result.get(key)??0)+f.offered_rate);
+  const raw=layout==='organized'?organizedPositions(document):new Map(document.nodes.map(n=>[n.id,{x:n.x,y:n.y}]));
+  const xs=[...raw.values()].map(n=>n.x),ys=[...raw.values()].map(n=>n.y);
+  if(!xs.length)return new Map<string,{x:number;y:number}>();
+  const left=Math.min(...xs),top=Math.min(...ys),w=Math.max(1,Math.max(...xs)-left),h=Math.max(1,Math.max(...ys)-top),scale=Math.min(680/w,350/h);
+  return new Map([...raw].map(([id,n])=>[id,{x:40+(680-w*scale)/2+(n.x-left)*scale,y:35+(350-h*scale)/2+(n.y-top)*scale}]));
+ },[document,layout]);
+ const rates = useMemo(()=>{
+  const result=new Map<string,number>();
+  for(const f of document.flows)if(f.offered_rate>0)for(let i=1;i<f.route.length;i++){
+   const key=JSON.stringify([f.route[i-1],f.route[i]]);result.set(key,(result.get(key)??0)+f.offered_rate);
   }
   return result;
  },[document]);
- const path = new Set(route.slice(1).map((b,i)=>JSON.stringify([route[i],b])));
- return <div className="rv-graph"><svg viewBox="0 0 760 450" role="img" aria-label="Actual configured network topology">
+ const path=new Set(route.slice(1).map((b,i)=>JSON.stringify([route[i],b])));
+ const glyphSize=document.nodes.length>100?14:document.nodes.length>35?23:32;
+ return <div className={'rv-picture '+(dark?'rv-picture-dark':'')}>
+ {!thumbnail&&<div className="rv-picture-tools"><label>Layout<select value={layout} onChange={e=>setLayout(e.target.value as LayoutMode)}><option value="organized">Organized</option><option value="original">Archived coordinates</option></select></label><button className="control" onClick={()=>setDark(v=>!v)}>{dark?'Light canvas':'Dark canvas'}</button></div>}
+ <div className="rv-graph"><svg viewBox="0 0 760 450" role="img" aria-label="Actual configured network topology">
  {document.links.map(l=>{
-  const a=points.get(l.source),b=points.get(l.target); if(!a||!b)return null;
-  const f=JSON.stringify([l.source,l.target]), r=JSON.stringify([l.target,l.source]);
-  const active=path.has(f)||path.has(r);
+  const a=points.get(l.source),b=points.get(l.target);if(!a||!b)return null;
+  const f=JSON.stringify([l.source,l.target]),r=JSON.stringify([l.target,l.source]),active=path.has(f)||path.has(r);
   const ratio=Math.max(l.forward.bandwidth>0?(rates.get(f)??0)/l.forward.bandwidth:0,l.reverse&&l.reverse.bandwidth>0?(rates.get(r)??0)/l.reverse.bandwidth:0);
-  return <line key={l.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={active?'#EDBC76':load&&ratio>=1?'#F18C78':'#749783'} strokeWidth={active?4:load&&ratio>=1?3:1.4} opacity={route.length&&!active?.16:1}/>;
+  const hot=load&&ratio>=1,color=active?'#C18425':hot?'#B64A35':dark?'#8CAD94':'#758D80';
+  return <line key={l.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={active?3.5:hot?2.8:1.3} opacity={route.length&&!active?.16:.9}><title>{l.source} {l.reverse?'↔':'→'} {l.target}{load?' · Peak directed offered load '+(ratio*100).toFixed(1)+'%':''}</title></line>;
  })}
- {document.nodes.map(n=>{const p=points.get(n.id)!;return <g key={n.id} onClick={()=>onSelect?.(n.id)} style={{cursor:onSelect?'pointer':'default'}}><circle cx={p.x} cy={p.y} r={document.nodes.length>100?3:6} fill={selected===n.id?'#EDBC76':'#B6DCB7'} opacity={route.length&&!route.includes(n.id)?.35:1}/>{(document.nodes.length<=30||selected===n.id||route.includes(n.id))&&<text x={p.x+9} y={p.y-7} fill="#F5F3EB" fontSize="10">{n.name}</text>}</g>})}
- </svg></div>;
+ {document.nodes.map(n=>{const p=points.get(n.id);if(!p)return null;const label='R'+n.name;
+ return <g key={n.id} transform={'translate('+p.x+' '+p.y+')'} opacity={route.length&&!route.includes(n.id)?.35:1} onClick={()=>onSelect?.(n.id)} style={{cursor:onSelect?'pointer':'default'}}>
+ <title>{'Router '+n.name}</title>{selected===n.id&&<circle r={glyphSize*.68} fill="#F18C78" opacity=".5"/>}
+ <g transform={'translate('+(-glyphSize/2)+' '+(-glyphSize*.4)+')'}><DeviceGlyph size={glyphSize}/></g>
+ {(!thumbnail&&(document.nodes.length<=50||selected===n.id||route.includes(n.id)))&&<text x="0" y={glyphSize*.4+11} fill={dark?'#F5F3EB':'#183A34'} fontSize="10" fontWeight="600" textAnchor="middle" paintOrder="stroke" stroke={dark?'#102923':'#FCFBF6'} strokeWidth="3">{label}</text>}
+ </g>})}
+ </svg></div>
+ {!thumbnail&&<p className="rv-picture-caption">{layout==='organized'?'Connectivity-based layout. Device positions are visual only.':'Original archived coordinates.'} {load?'Rust highlights links with at least 100% offered load.':'All original connections retained.'}</p>}
+ </div>;
 }
 
 export default function DatasetReview({ onOpen, onProject }: {
@@ -94,8 +106,8 @@ export default function DatasetReview({ onOpen, onProject }: {
  <div className="rv-gallery">{result?.items.map(item=>{
   const p=previews[item.id];
   return <button className={'rv-network-tile '+(chosen?.id===item.id?'rv-selected':'')} key={item.id} disabled={saving||busy} onClick={()=>void inspect(item)}>
-   {p?<NetworkPicture document={{nodes:p.nodes,links:p.links,flows:[]} as GnnetDocument}/>:<div className="rv-thumbnail-pending">{p===null?'Preview unavailable':'Loading real topology…'}</div>}
-   <span className="rv-tile-info"><strong>{item.node_count} routers</strong><span>{item.active_flows.toLocaleString()} active flows · Scenario row {item.provenance.row}</span><span className="rv-tile-foot">Inspect network <ArrowRight size={16}/></span></span>
+   {p?<NetworkPicture document={{nodes:p.nodes,links:p.links,flows:[]} as GnnetDocument} thumbnail/>:<div className="rv-thumbnail-pending">{p===null?'Preview unavailable':'Loading real topology…'}</div>}
+   <span className="rv-tile-info"><strong>{item.node_count} routers</strong><span>{item.active_flows.toLocaleString()} active flows · {item.max_active_route_hops} max hops</span><span className={item.max_directed_offered_load_ratio>=1?'rv-load-hot':'rv-load-normal'}>{(item.max_directed_offered_load_ratio*100).toFixed(1)}% peak offered load</span><span className="rv-tile-foot">Inspect network <ArrowRight size={16}/></span></span>
   </button>
  })}</div>
  {!busy&&!result?.items.length&&!error&&<p>No matching scenarios in this local catalog. Try All networks.</p>}
