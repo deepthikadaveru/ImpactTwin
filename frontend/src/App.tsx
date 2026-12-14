@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FlaskConical, GitCompareArrows, Network, ScrollText, Home, BookOpen, BookMarked } from 'lucide-react';
+import { GitCompareArrows, Network, ScrollText, Home, BookOpen, BookMarked, Database, Search, Brain, Activity, FolderOpen, History, PanelLeftClose } from 'lucide-react';
 import { api, apiUrl, exportUrl } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
@@ -8,79 +8,51 @@ import CampaignProgress from './CampaignProgress';
 import './planner.css';
 import { Academy, Discovery, FieldGuide } from './ImmersiveExperience';
 import './immersive.css';
+import DatasetReview, { type CatalogSelection } from './DatasetReview';
+import { AnalyzerReview, PredictionReview } from './AnalysisReview';
+import type { Snapshot } from './studioTypes';
+import './review.css';
 
-type Page = 'Home' | 'Academy' | 'Glossary' | 'Network Studio' | 'Plan a change' | 'Lab evidence' | 'Research & audit';
-const pages = [
-  { name: 'Home', icon: Home },
-  { name: 'Academy', icon: BookOpen },
-  { name: 'Network Studio', icon: Network },
-  { name: 'Plan a change', icon: GitCompareArrows },
-  { name: 'Lab evidence', icon: FlaskConical },
-  { name: 'Research & audit', icon: ScrollText },
-  { name: 'Glossary', icon: BookMarked },
+const groups = [
+ {label:'GET STARTED',items:[{name:'Home',icon:Home},{name:'Academy',icon:BookOpen},{name:'Dataset Explorer',icon:Database}]},
+ {label:'NETWORK INTELLIGENCE',items:[{name:'Network Designer',icon:Network},{name:'Network Analyzer',icon:Search},{name:'Performance Prediction',icon:Brain},{name:'What-If Analysis',icon:GitCompareArrows},{name:'Digital Twin',icon:Activity}]},
+ {label:'YOUR WORK',items:[{name:'My Projects',icon:FolderOpen},{name:'Experiment History',icon:History},{name:'Research & audit',icon:ScrollText},{name:'Glossary',icon:BookMarked}]}
 ] as const;
-
-export default function App() {
-  const [page, setPage] = useState<Page>('Home');
-  const [evidence, setEvidence] = useState<Evidence | null>(null);
-  const [evidenceError, setEvidenceError] = useState(false);
-  const [topology, setTopology] = useState<Topology | null>(null);
-  const [trial, setTrial] = useState<string>();
-  const [gnnetSelected, setGnnetSelected] = useState(false);
-  const [planRequest, setPlanRequest] = useState(0);
-  const [entry, setEntry] = useState<{ action: 'atlas' | 'import' | 'build'; serial: number }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    api<Evidence | null>('/api/lab/trials', { signal }).then(setEvidence)
-      .catch(() => { if (!signal.aborted) setEvidenceError(true); });
-    api<Topology>('/api/topology', { signal }).then(setTopology).catch(() => {});
-    return () => controller.abort();
-  }, []);
-  const navigate = (destination: Page) => {
-    setPage(destination);
-    window.scrollTo(0, 0);
-  };
-  function enter(destination: 'learn' | 'atlas' | 'import' | 'build') {
-    if (destination === 'learn') { navigate('Academy'); return; }
-    setEntry(previous => ({ action: destination, serial: (previous?.serial ?? 0) + 1 }));
-    navigate('Network Studio');
-  }
-  return <div className="administrator immersive-app">
-    <header className="admin-header">
-      <div className="admin-header-inner">
-        <button className="admin-brand" onClick={() => navigate('Home')}><Network size={24}/> ImpactTwin</button>
-        <nav aria-label="Main navigation">
-          {pages.map(({ name, icon: Icon }) => <button key={name} aria-current={page === name ? 'page' : undefined}
-            onClick={() => {
-              setTrial(undefined);
-              if (name === 'Plan a change' && gnnetSelected) {
-                setPage('Network Studio'); setPlanRequest((request) => request + 1);
-              } else navigate(name);
-            }}><Icon size={15}/>{name}</button>)}
-        </nav>
-      </div>
-    </header>
-    <main className={"admin-main immersive-main" + (page === "Home" ? " it-home-main" : "")}>
-      {page === "Home" && <Discovery open={enter}/>}
-      <div hidden={page !== "Academy"}><Academy explore={() => enter("atlas")}/></div>
-      {page === "Glossary" && <FieldGuide learn={() => navigate("Academy")}/>}
-      <div hidden={page !== 'Network Studio'}>
-        <Studio showLabPlanner={() => navigate('Plan a change')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry}/>
-      </div>
-      <div hidden={page !== 'Plan a change'}>
-        <Planner evidence={evidence} evidenceError={evidenceError} showTrial={(key) => { setTrial(key); navigate('Lab evidence'); }}/>
-      </div>
-      {page === 'Lab evidence' && <>
-        <div className="planner-title"><div><h1>Lab evidence</h1><p>See what changed, what was measured and whether the lab returned to its starting state.</p></div>
-          <button className="control" onClick={() => navigate('Plan a change')}>Return to plan</button></div>
-        <ChangeWorkspace topology={topology} initialTrial={trial}/>
-      </>}
-      {page === 'Research & audit' && <Research evidence={evidence}/>}
-    </main>
-  </div>;
+type Page=typeof groups[number]['items'][number]['name'];
+export default function App(){
+ const [page,setPage]=useState<Page>('Home'),[collapsed,setCollapsed]=useState(false);
+ const [evidence,setEvidence]=useState<Evidence|null>(null),[evidenceError,setEvidenceError]=useState(false),[topology,setTopology]=useState<Topology|null>(null);
+ const [trial,setTrial]=useState<string>(),[gnnetSelected,setGnnetSelected]=useState(false),[planRequest,setPlanRequest]=useState(0);
+ const [entry,setEntry]=useState<{action:'atlas'|'import'|'build'|'project';serial:number;id?:string}>();
+ const [catalog,setCatalog]=useState<CatalogSelection>(),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [runs,setRuns]=useState<unknown>(),[projects,setProjects]=useState<Snapshot[]>([]);
+ useEffect(()=>{const c=new AbortController();api<Evidence|null>('/api/lab/trials',{signal:c.signal}).then(setEvidence).catch(()=>{if(!c.signal.aborted)setEvidenceError(true)});api<Topology>('/api/topology',{signal:c.signal}).then(setTopology).catch(()=>{});return()=>c.abort()},[]);
+ useEffect(()=>{const c=new AbortController();if(page==='Experiment History')api<unknown>('/api/dataset-explorer/runs',{signal:c.signal}).then(setRuns).catch(e=>{if(!c.signal.aborted)setError(e.message)});if(page==='My Projects')api<Snapshot[]>('/api/studio/projects',{signal:c.signal}).then(setProjects).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[page]);
+ function navigate(p:Page){setError('');setPage(p);window.scrollTo(0,0)}
+ function openProject(id:string){setEntry(e=>({action:'project',id,serial:(e?.serial??0)+1}));navigate('Network Designer')}
+ function enter(destination:'learn'|'atlas'|'import'|'build'){if(destination==='learn'){navigate('Academy');return}if(destination==='atlas'){navigate('Dataset Explorer');return}setEntry(e=>({action:destination,serial:(e?.serial??0)+1}));navigate('Network Designer')}
+ async function planCatalog(){if(!catalog)return;setBusy(true);setError('');try{const p=await api<Snapshot>('/api/dataset-explorer/scenarios/'+encodeURIComponent(catalog.id)+'/projects',{method:'POST',body:JSON.stringify({name:'What-if · GNNet '+catalog.document.nodes.length+' routers',description:'Independent baseline for capacity analysis'})});setEntry(e=>({action:'project',id:p.id,serial:(e?.serial??0)+1}));setPlanRequest(r=>r+1);navigate('Network Designer')}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
+ function go(p:Page){if(p==='What-If Analysis'&&gnnetSelected&&!catalog){setPlanRequest(r=>r+1);navigate('Network Designer')}else navigate(p)}
+ return <div className={'administrator immersive-app rv-shell'+(collapsed?' rv-collapsed':'')}><nav className="rv-nav" aria-label="Main navigation">
+ <button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/><span>ImpactTwin</span></button>
+ <button className="rv-link" aria-label="Toggle navigation" aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={18}/><span>Collapse sidebar</span></button>
+ {groups.map(g=><div key={g.label}><small>{g.label}</small>{g.items.map(({name,icon:Icon})=><button className="rv-link" style={{width:'100%'}} key={name} aria-label={name} title={name} aria-current={page===name?'page':undefined} onClick={()=>go(name)}><Icon size={17}/><span>{name}</span></button>)}</div>)}
+ </nav><main className="rv-content"><div className="rv-context"><span>{catalog?'Dataset · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'No network selected'}</span><button className="control" onClick={()=>navigate('Dataset Explorer')}>Choose network</button>{catalog&&<button className="control" onClick={()=>setCatalog(undefined)}>Clear dataset selection</button>}</div>
+ {error&&<p role="alert" className="inline-error">{error}</p>}
+ {page==='Home'&&<><section className="rv-heading"><small>NETWORK CHANGE IMPACT PREDICTION</small><h1>Know what happens before you make a change.</h1><div className="option-group"><button className="action" onClick={()=>navigate('What-If Analysis')}>Start a What-If analysis</button><button className="control" onClick={()=>navigate('Dataset Explorer')}>Explore real networks</button></div></section><Discovery open={enter}/></>}
+ <div hidden={page!=='Academy'}><Academy explore={()=>enter('atlas')}/></div>
+ {page==='Glossary'&&<FieldGuide learn={()=>navigate('Academy')}/>}
+ <div hidden={page!=='Dataset Explorer'}><DatasetReview onOpen={(value,destination)=>{setCatalog(value);navigate(destination)}} onProject={openProject}/></div>
+ <div hidden={page!=='Network Designer'}><Studio showLabPlanner={()=>navigate('What-If Analysis')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry} onSnapshot={setSnapshot}/></div>
+ <div hidden={page!=='Network Analyzer'}>{catalog?<AnalyzerReview key={catalog.id} value={catalog} predict={()=>navigate('Performance Prediction')} plan={()=>navigate('What-If Analysis')}/>:<section className="rv-panel"><h1>Choose a network to analyze</h1><p>Open an actual dataset configuration or use the existing project designer for custom-network route review.</p><button className="action" onClick={()=>navigate('Dataset Explorer')}>Browse dataset</button><button className="control" onClick={()=>navigate('Network Designer')}>Open project designer</button></section>}</div>
+ <div hidden={page!=='Performance Prediction'}>{catalog?<PredictionReview key={catalog.id} value={catalog}/>:<section className="rv-panel"><h1>Choose a permitted dataset scenario</h1><p>Blind forecasts use verified local checkpoints. Custom and lab networks are not automatically supported.</p><button className="action" onClick={()=>navigate('Dataset Explorer')}>Choose scenario</button></section>}</div>
+ <div hidden={page!=='What-If Analysis'}><section className="rv-heading"><small>WHAT-IF / IMMUTABLE BASELINE</small><h1>Experiment before you implement.</h1><p>Choose a baseline, calculate its changes and compare supported evidence.</p></section>{catalog?<section className="rv-panel"><h2>GNNet directed capacity intervention</h2><p>Save this configuration as an independent project to use the existing capacity comparison, provisional estimates and persistent alternatives. Other interventions are not yet supported for this dataset workflow.</p><button className="action" disabled={busy} onClick={()=>void planCatalog()}>{busy?'Saving baseline…':'Open capacity analysis'}</button></section>:<><div className="option-group"><button className="control" onClick={()=>navigate('Dataset Explorer')}>Choose GNNet baseline</button><button className="control" onClick={()=>navigate('Network Designer')}>Custom project review</button></div><Planner evidence={evidence} evidenceError={evidenceError} showTrial={key=>{setTrial(key);navigate('Digital Twin')}}/></>}</div>
+ {page==='Digital Twin'&&<><div className="planner-title"><div><h1>Digital Twin</h1><p>Recorded lab measurements, restoration and evidence.</p></div><button className="control" onClick={()=>navigate('What-If Analysis')}>Return to plan</button></div><ChangeWorkspace topology={topology} initialTrial={trial}/></>}
+ {page==='My Projects'&&<section className="rv-panel"><h1>My Projects</h1>{projects.filter(p=>!p.archived).map(p=><button className="rv-scenario" key={p.id} onClick={()=>openProject(p.id)}><span>{p.name}<small>Revision {p.revision}</small></span></button>)}<button className="action" onClick={()=>enter('build')}>Create network</button></section>}
+ {page==='Experiment History'&&<section className="rv-panel"><h1>Experiment History</h1><p>Persisted Dataset Explorer runs. Full record display for review; structured history navigation is pending.</p><pre>{runs===undefined?'Loading records…':JSON.stringify(runs,null,2)}</pre></section>}
+ {page==='Research & audit'&&<Research evidence={evidence}/>}
+ </main></div>
 }
-
 function Research({ evidence }: { evidence: Evidence | null }) {
   const evaluation = evidence?.prediction?.simulator_development;
   const [progress, setProgress] = useState<{ candidate: string; status: string; unique_paths: number;
