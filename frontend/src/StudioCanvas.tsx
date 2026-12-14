@@ -6,15 +6,16 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { NetworkDocument, Selection, Route } from './studioTypes';
+import { DeviceGlyph, organizedPositions, networkRegions, adjacency, type LayoutMode } from './NetworkLayout';
 
-type CanvasNode = Node<{ name: string; kind: 'router' | 'endpoint'; endpoint: boolean; explicit: boolean; packet: boolean }, 'networkDevice'>;
-type Overlay = 'cost' | 'capacity' | 'load';
+type CanvasNode = Node<{ name: string; kind: 'router' | 'endpoint'; endpoint: boolean; explicit: boolean; packet: boolean; compact: boolean }, 'networkDevice'>;
+type Overlay = 'topology' | 'cost' | 'capacity' | 'load';
 const pairKey = (a: string, b: string) => a + ':' + b;
 
 function NetworkDevice({ data }: NodeProps<CanvasNode>) {
-  return <div className={'studio-device ' + data.kind + (data.endpoint ? ' path-device' : '') + (data.packet ? ' packet-device' : '')}>
+  return <div className={'studio-device rv-device ' + (data.compact ? 'rv-device-compact ' : '') +  + data.kind + (data.endpoint ? ' path-device' : '') + (data.packet ? ' packet-device' : '')}>
     <Handle type="target" position={Position.Left}/>
-    {!data.explicit && <span>{data.kind === 'router' ? 'RTR' : 'END'}</span>}<b>{data.name}</b>
+    <DeviceGlyph kind={data.kind} size={data.compact ? 26 : 42}/><b title={data.name}>{data.explicit ? 'R'+data.name : data.name}</b>
     <Handle type="source" position={Position.Right}/>
   </div>;
 }
@@ -29,19 +30,33 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
   journey?: { current: string; next?: string };
 }) {
   const explicit = document.format === 'impacttwin.gnnet.v1';
-  const [overlay, setOverlay] = useState<Overlay>(explicit ? 'load' : 'cost');
+  const [overlay, setOverlay] = useState<Overlay>(explicit ? 'topology' : 'cost');
+  const [layout,setLayout]=useState<LayoutMode>(readonly&&explicit?'organized':'original');
+  const [dark,setDark]=useState(false);
+  const [scope,setScope]=useState('all');
+  const positions=useMemo(()=>layout==='organized'?organizedPositions(document):new Map(document.nodes.map(n=>[n.id,{x:n.x,y:n.y}])),[document.nodes,document.links,layout]);
+  const regions=useMemo(()=>networkRegions(document),[document.nodes,document.links]);
+  const neighbors=useMemo(()=>adjacency(document),[document.nodes,document.links]);
+  const visible=useMemo(()=>{
+    if(!readonly||scope==='all')return new Set(document.nodes.map(n=>n.id));
+    if(scope==='neighborhood'&&selection?.kind==='device')return new Set([selection.id,...(neighbors.get(selection.id)??[])]);
+    if(scope==='route'&&route)return new Set([route.source,route.destination,...route.edges.flat()]);
+    return new Set(regions.find(r=>r.id===scope)?.members??document.nodes.map(n=>n.id));
+  },[document.nodes,scope,selection,neighbors,regions,route,readonly]);
   const [instance, setInstance] = useState<ReactFlowInstance<CanvasNode, Edge>>();
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [selectionCount, setSelectionCount] = useState(0);
-  const originals = useMemo<CanvasNode[]>(() => document.nodes.map((node) => ({
-    id: node.id, type: 'networkDevice', position: { x: node.x, y: node.y },
+  const originals = useMemo<CanvasNode[]>(() => document.nodes.filter(node=>visible.has(node.id)).map((node) => ({
+    id: node.id, type: 'networkDevice', position: positions.get(node.id) ?? { x: node.x, y: node.y },
     selected: selection?.kind === 'device' && selection.id === node.id,
     ariaLabel: node.name + ', ' + node.kind + (node.id === journey?.current ? ', current packet position' : ''),
     data: { name: node.name, kind: node.kind, explicit, endpoint: route?.source === node.id || route?.destination === node.id,
-      packet: journey?.current === node.id },
-  })), [document.nodes, selection, route?.source, route?.destination, explicit, journey?.current]);
+      packet: journey?.current === node.id, compact: document.nodes.length>100 },
+  })), [document.nodes, selection, route?.source, route?.destination, explicit, journey?.current,positions,visible]);
   useEffect(() => setNodes(originals), [originals]);
+  useEffect(()=>{if(!instance)return;const frame=requestAnimationFrame(()=>{void instance.fitView({padding:.15,maxZoom:1.15});});return()=>cancelAnimationFrame(frame)},[instance,layout,scope]);
+  useEffect(()=>{if(!readonly){setLayout('original');setScope('all')}},[readonly]);
   useEffect(() => {
     const node = focus && instance?.getNode(focus);
     if (node) void instance?.fitView({ nodes: [node], maxZoom: 1.35, padding: .6 });
@@ -55,7 +70,7 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
   const pathArcs = new Set(route?.edges.map(([a, b]) => pairKey(a, b)) ?? []);
   const ratios = new Map(loads?.map((l) => [pairKey(l.source, l.destination), l.offered_load_ratio]));
   const labels = new Map(document.nodes.map((node) => [node.id, node.name]));
-  const edges: Edge[] = document.links.map((link) => {
+  const edges: Edge[] = document.links.filter(link=>visible.has(link.source)&&visible.has(link.target)).map((link) => {
     const active = pathArcs.has(pairKey(link.source, link.target)) || pathArcs.has(pairKey(link.target, link.source));
     const next = journey?.next && ((link.source === journey.current && link.target === journey.next)
       || (link.target === journey.current && link.source === journey.next));
@@ -71,13 +86,13 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       overlay === 'capacity' ? capacity :
       directions(asPercent(ratio), asPercent(reverseRatio)) + ' offered';
     const overloaded = overlay === 'load' && ((ratio ?? 0) >= 1 || (reverseRatio ?? 0) >= 1);
-    const color = next ? '#edbc76' : selected ? '#edbc76' : active ? '#b6dcb7' : overloaded ? '#e3a17d' : '#789781';
+    const color = next || selected || active ? (dark?'#EDBC76':'#B57919') : overloaded ? (dark?'#F18C78':'#B64A35') : dark?'#86A894':'#71887B';
     return { id: link.id, source: link.source, target: link.target, type: 'straight', selected,
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       ...(bidirectional ? { markerStart: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 } } : {}),
-      label: document.links.length <= 36 || selected || (active && !explicit) ? label : undefined,
+      label: overlay!=='topology'&&(selected || (active && !explicit) || document.links.length<=12) ? label : undefined,
       labelStyle: { fill: '#283b44', fontSize: 11 }, labelBgStyle: { fill: '#fff', fillOpacity: .92 },
-      style: { stroke: color, strokeWidth: next ? 4.5 : active || selected ? 3 : 1.7 },
+      style: { stroke: color, strokeWidth: next ? 4.5 : active || selected || overloaded ? 3 : 1.5, opacity: route?.edges.length && !active && !selected ? .25 : 1 },
       ariaLabel: (labels.get(link.source) ?? link.source) + ' to ' +
         (labels.get(link.target) ?? link.target) + ', ' + label };
   });
@@ -87,13 +102,15 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       ? [{ id: change.id, x: change.position.x, y: change.position.y }] : []);
     if (keys.length) move(keys);
   };
-  return <section className={'studio-canvas' + (explicit ? ' studio-gnnet' : '') + (expanded ? ' studio-expanded' : '')}
+  return <section className={'studio-canvas rv-engineering-canvas ' + (dark?'rv-canvas-dark ':'rv-canvas-light ') + (explicit ? ' studio-gnnet' : '') + (expanded ? ' studio-expanded' : '')}
     aria-label="Topology canvas">
     <div className="studio-canvas-bar">
       <div><strong>Topology</strong><small>{document.nodes.length} devices · {document.links.length} {document.links.length === 1 ? 'connection' : 'connections'}
         {selectionCount > 1 ? ' · ' + selectionCount + ' selected' : ''}</small></div>
+      {readonly&&<><label className="studio-overlay">Layout <select value={layout} onChange={e=>setLayout(e.target.value as LayoutMode)}><option value="organized">Organized</option><option value="original">Original</option></select></label><label className="studio-overlay">Focus <select value={scope} onChange={e=>setScope(e.target.value)}><option value="all">Full network</option><option value="neighborhood" disabled={selection?.kind!=='device'}>Selected neighborhood</option><option value="route" disabled={!route}>Selected route</option>{regions.map(r=><option key={r.id} value={r.id}>Region {r.id} · {r.members.length} devices</option>)}</select></label></>}
+      <button className="control" onClick={()=>setDark(v=>!v)}>{dark?'Light canvas':'Dark canvas'}</button>
       <label className="studio-overlay">Overlay <select value={overlay} onChange={(e) => setOverlay(e.target.value as Overlay)}>
-        {!explicit && <option value="cost">Routing cost</option>}<option value="capacity">Capacity</option><option value="load">Offered load</option>
+        <option value="topology">Topology only</option>{!explicit && <option value="cost">Routing cost</option>}<option value="capacity">Capacity</option><option value="load">Offered load</option>
       </select></label>
       <button className="control" type="button" onClick={() => setExpanded(!expanded)} aria-pressed={expanded}>
         <Maximize2 size={15}/>{expanded ? 'Exit expanded view' : 'Expand canvas'}
@@ -110,13 +127,13 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
         onNodeDragStop={(_, node, moved) => move((moved.length ? moved : [node]).map((item) => ({ id: item.id, x: item.position.x, y: item.position.y })))}
         nodesDraggable={!readonly} nodesConnectable={!readonly} deleteKeyCode={null}
         fitView fitViewOptions={{ padding: .24, maxZoom: 1.15 }} minZoom={.08} maxZoom={2.5} onlyRenderVisibleElements>
-        <Background gap={19} color="#456956"/>
+        <Background gap={22} color={dark?'#456956':'#C4D1C2'}/>
         <Controls showInteractive={false}/>
         <MiniMap style={{ width: 132, height: 86 }} pannable zoomable nodeColor="#9bbeb6"/>
       </ReactFlow>
       {!nodes.length && <p className="studio-empty-canvas">Add a device or start with a template to build your network.</p>}
     </div>
-    <p className="studio-legend">{explicit ? 'Mint marks the archived route. Amber marks the current router and next hop. Copper flags a link offered at least its capacity.' :
-      'Arrows show allowed directions. Mint marks the calculated route. Labels show outgoing / reverse values. ? means unknown.'}</p>
+    <p className="studio-legend">{visible.size!==document.nodes.length&&<>Showing {visible.size} of {document.nodes.length} devices. Links outside this focus are hidden. </>}{explicit ? 'Amber marks the selected route or connection. Rust flags configured offered load at or above capacity when the load overlay is enabled. Regions are connectivity-based display groups, not physical sites.' :
+      'Arrows show allowed directions. Amber marks the calculated route. Labels show outgoing / reverse values. ? means unknown.'}</p>
   </section>;
 }
