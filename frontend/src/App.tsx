@@ -13,7 +13,7 @@ import { AnalyzerReview, PredictionReview } from './AnalysisReview';
 import type { Snapshot } from './studioTypes';
 import './review.css';
 
-type Page='Home'|'Academy'|'Dataset Explorer'|'Network Designer'|'Network Analyzer'|'Performance Prediction'|'What-If Analysis'|'Digital Twin'|'My Projects'|'Experiment History'|'Research & audit'|'Glossary';
+type Page='Home'|'Academy'|'Dataset Explorer'|'Network Designer'|'Network Analyzer'|'Performance Prediction'|'What-If Analysis'|'Digital Twin'|'My Projects'|'Experiment History'|'About'|'Glossary';
 const steps: Page[]=['Dataset Explorer','Network Analyzer','Performance Prediction','What-If Analysis','Digital Twin'];
 const stepNames=['Explore','Understand','Predict','Experiment','Verify'];
 export default function App(){
@@ -32,7 +32,7 @@ export default function App(){
  function go(p:Page){if(p==='What-If Analysis'&&gnnetSelected&&!catalog){setPlanRequest(r=>r+1);navigate('Network Designer')}else navigate(p)}
  return <div className="administrator immersive-app rv-shell rv-horizontal">
  <header className="rv-masthead"><button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/>ImpactTwin</button>
- <nav aria-label="Main navigation" className="rv-editions"><button aria-current={page==='Academy'?'page':undefined} onClick={()=>navigate('Academy')}>Learn</button><button aria-current={steps.includes(page)||page==='Network Designer'?'page':undefined} onClick={()=>navigate('Dataset Explorer')}>Studio</button><button aria-current={page==='Research & audit'?'page':undefined} onClick={()=>navigate('Research & audit')}>Research</button></nav>
+ <nav aria-label="Main navigation" className="rv-editions"><button aria-current={page==='Academy'?'page':undefined} onClick={()=>navigate('Academy')}>Learn</button><button aria-current={steps.includes(page)||page==='Network Designer'?'page':undefined} onClick={()=>navigate('Dataset Explorer')}>Studio</button><button aria-current={page==='About'?'page':undefined} onClick={()=>navigate('About')}>About</button></nav>
  <label className="rv-library"><span>Your work</span><select aria-label="Your work" value={['My Projects','Experiment History','Glossary','Network Designer'].includes(page)?page:''} onChange={e=>{if(e.target.value)navigate(e.target.value as Page)}}><option value="">Library ▾</option><option>My Projects</option><option>Experiment History</option><option>Network Designer</option><option>Glossary</option></select></label></header>
  <main className="rv-content">
  {(steps.includes(page)||page==='Network Designer')&&<><div className="rv-context"><span className="rv-context-label">WORKING NETWORK</span><strong>{catalog?'GNNet · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'Choose a network from the collection'}</strong>{catalog&&<button className="rv-text-link" onClick={()=>setCatalog(undefined)}>Clear selection</button>}</div><nav className="rv-journey" aria-label="Network workflow">{steps.map((p,i)=><button key={p} aria-current={page===p?'step':undefined} onClick={()=>go(p)}><span className="rv-step-num">0{i+1}</span><span>{stepNames[i]}</span><small>{p}</small></button>)}</nav></>}
@@ -48,6 +48,6 @@ export default function App(){
  {page==='Digital Twin'&&<><div className="planner-title"><div><h1>Digital Twin</h1><p>Recorded lab measurements, restoration and evidence.</p></div><button className="control" onClick={()=>navigate('What-If Analysis')}>Return to plan</button></div><ChangeWorkspace topology={topology} initialTrial={trial}/></>}
  {page==='My Projects'&&<section className="rv-panel"><h1>My Projects</h1>{projects.filter(p=>!p.archived).map(p=><button className="rv-scenario" key={p.id} onClick={()=>openProject(p.id)}><span>{p.name}<small>Revision {p.revision}</small></span></button>)}<button className="action" onClick={()=>enter('build')}>Create network</button></section>}
  {page==='Experiment History'&&<section className="rv-panel"><h1>Experiment History</h1><p>Persisted Dataset Explorer runs. Full record display for review; structured history navigation is pending.</p><pre>{runs===undefined?'Loading records…':JSON.stringify(runs,null,2)}</pre></section>}
- {page==='Research & audit'&&<ResearchReview/>}
+ {page==='About'&&<ResearchReview/>}
  </main></div>
 }
