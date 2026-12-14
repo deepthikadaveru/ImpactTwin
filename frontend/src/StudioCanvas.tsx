@@ -86,7 +86,7 @@ export default function StudioCanvas({ document, selection, readonly, connect, s
       overlay === 'capacity' ? capacity :
       directions(asPercent(ratio), asPercent(reverseRatio)) + ' offered';
     const overloaded = overlay === 'load' && ((ratio ?? 0) >= 1 || (reverseRatio ?? 0) >= 1);
-    const color = next || selected || active ? (dark?'#EDBC76':'#B57919') : overloaded ? (dark?'#F18C78':'#B64A35') : dark?'#86A894':'#71887B';
+    const color = next || selected || active ? (dark?'#EDBC76':'#B57919') : overloaded ? (dark?'#F49B85':'#B64A35') : dark?'#86A894':'#71887B';
     return { id: link.id, source: link.source, target: link.target, type: 'straight', selected,
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       ...(bidirectional ? { markerStart: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 } } : {}),
