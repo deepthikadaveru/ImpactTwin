@@ -13,7 +13,7 @@ type Overlay = 'topology' | 'cost' | 'capacity' | 'load';
 const pairKey = (a: string, b: string) => a + ':' + b;
 
 function NetworkDevice({ data }: NodeProps<CanvasNode>) {
-  return <div className={'studio-device rv-device ' + (data.compact ? 'rv-device-compact ' : '') +  + data.kind + (data.endpoint ? ' path-device' : '') + (data.packet ? ' packet-device' : '')}>
+  return <div className={'studio-device rv-device ' + (data.compact ? 'rv-device-compact ' : '') + data.kind + (data.endpoint ? ' path-device' : '') + (data.packet ? ' packet-device' : '')}>
     <Handle type="target" position={Position.Left}/>
     <DeviceGlyph kind={data.kind} size={data.compact ? 26 : 42}/><b title={data.name}>{data.explicit ? 'R'+data.name : data.name}</b>
     <Handle type="source" position={Position.Right}/>
