@@ -32,12 +32,14 @@ def _read_member(tf: tarfile.TarFile, suffix: str) -> list[str]:
     with f:
         return f.read().decode("utf-8", errors="replace").splitlines()
 
-def _parse_gml(path: Path) -> nx.Graph:
+def _parse_gml(path) -> nx.Graph:
     # Dataset topology files are GML content, despite some releases using .txt.
     try:
         g = nx.read_gml(path, destringizer=int)
     except Exception:
         # Try the standard GML parser with string node IDs; normalize below.
+        if hasattr(path, "seek"):
+            path.seek(0)
         g = nx.read_gml(path)
     mapping = {}
     for i, node in enumerate(g.nodes()):
@@ -48,8 +50,12 @@ def _parse_gml(path: Path) -> nx.Graph:
 
 
 def _with_bandwidth_overrides(graph: nx.Graph, path: Path) -> nx.Graph:
+    return _apply_bandwidth_overrides(graph, path.read_text(encoding="utf-8").splitlines(), path)
+
+
+def _apply_bandwidth_overrides(graph, lines, origin):
     scenario_graph = graph.copy()
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, line in enumerate(lines, 1):
         try:
             source, destination, bandwidth = map(int, line.split(";"))
             if bandwidth <= 0:
@@ -57,15 +63,19 @@ def _with_bandwidth_overrides(graph: nx.Graph, path: Path) -> nx.Graph:
             if scenario_graph.number_of_edges(source, destination) != 1:
                 raise ValueError(f"expected one link for {(source, destination)}")
         except ValueError as exc:
-            raise ValueError(f"Invalid bandwidth override in {path}:{line_number}: {exc}") from exc
+            raise ValueError(f"Invalid bandwidth override in {origin}:{line_number}: {exc}") from exc
         edge = scenario_graph[source][destination]
         attributes = next(iter(edge.values())) if scenario_graph.is_multigraph() else edge
         attributes["bandwidth"] = bandwidth
     return scenario_graph
 
 def _read_route_file(path: Path, n: int) -> dict[tuple[int, int], list[int]]:
+    return _parse_route_lines(path.read_text(encoding="utf-8", errors="replace").splitlines(), n, path)
+
+
+def _parse_route_lines(lines, n, origin):
     routes={}
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in lines:
         line=line.strip()
         if not line:
             continue
@@ -76,11 +86,11 @@ def _read_route_file(path: Path, n: int) -> dict[tuple[int, int], list[int]]:
                 break
         else: tokens=[line]
         try: route=[int(x) for x in tokens]
-        except ValueError as exc: raise ValueError(f"Invalid route in {path}: {line}") from exc
+        except ValueError as exc: raise ValueError(f"Invalid route in {origin}: {line}") from exc
         if not route or not all(0 <= x < n for x in route):
-            raise ValueError(f"Invalid node ID in {path}: {line}")
+            raise ValueError(f"Invalid node ID in {origin}: {line}")
         pair=(route[0],route[-1])
-        if pair in routes: raise ValueError(f"Duplicate route {pair} in {path}")
+        if pair in routes: raise ValueError(f"Duplicate route {pair} in {origin}")
         routes[pair]=route
     return routes
 

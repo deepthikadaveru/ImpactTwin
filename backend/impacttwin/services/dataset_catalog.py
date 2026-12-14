@@ -12,13 +12,15 @@ from ..dataset_models import (
 )
 from ..gnn.gnnet_audit import _archive_members, _matrix, directed_port_matrix
 from ..gnnet_document import GnnetDocument
+from ..config import settings
 from .gnnet_examples import (
     DEMO_ARCHIVES, EXAMPLES, approved_archive_key, demonstration_archive, directed_capacities,
-    load_configuration,
+    load_configuration, reserved_archives,
 )
 
 SOURCE = "gnnet-2021"
 COLLECTION = "gnnet-train-size-intensity-v1"
+WAREHOUSE_COLLECTION = "gnnet-warehouse-train-v1"
 POLICY = {
     "train": "approved_subset", "validation": "not_indexed",
     "test": "protected", "test-with-labels": "protected",
@@ -155,24 +157,60 @@ def load_port_outcomes(document, results):
         }}
 
 
-def ingest(db, root):
+def initialize_catalog(db):
     if db.get(DatasetSource, SOURCE) is None:
         db.add(DatasetSource(id=SOURCE, name="GNNet 2021",
                              documentation="https://bnn.upc.edu/challenge/gnnet2021/dataset/"))
         db.flush()
         db.add_all(DatasetSplit(id=split, source_id=SOURCE, access=access) for split, access in POLICY.items())
-        db.add(DatasetCollection(id=COLLECTION,
-                                 description="Successful training scenarios by node count and configured intensity"))
         db.flush()
+    for collection, description in (
+        (COLLECTION, "Successful training scenarios by node count and configured intensity"),
+        (WAREHOUSE_COLLECTION, "Successful scenarios with a verified training warehouse source"),
+    ):
+        if db.get(DatasetCollection, collection) is None:
+            db.add(DatasetCollection(id=collection, description=description))
+    db.flush()
+
+
+def register_scenario(db, parts, metrics, key, row, collection):
+    topology_id, routing_id = parts["topology_id"], parts["routing_id"]
+    scenario = db.get(DatasetScenario, parts["id"])
+    if scenario is None:
+        if db.get(DatasetTopology, topology_id) is None:
+            db.add(DatasetTopology(sha256=topology_id, nodes=parts["nodes"], links=parts["links"]))
+            db.flush()
+        if db.get(DatasetRouting, routing_id) is None:
+            db.add(DatasetRouting(sha256=routing_id, topology_id=topology_id, routes=parts["routes"]))
+            db.flush()
+        db.add(DatasetScenario(id=parts["id"], archive_key=key, archive_row=row,
+                               topology_id=topology_id, routing_id=routing_id,
+                               provenance=parts["provenance"], capacities=parts["capacities"], **metrics))
+        db.flush()
+    elif scenario.provenance != parts["provenance"]:
+        raise ValueError(f"Catalog configuration provenance changed for {parts['id']}")
+    if db.get(DatasetCollectionScenario, (collection, parts["id"])) is not None:
+        return False
+    db.add(DatasetCollectionScenario(collection_id=collection, scenario_id=parts["id"]))
+    db.flush()
+    return True
+
+
+def register_archive(db, key, checksum, size):
+    saved_archive = db.get(DatasetArchive, key)
+    if saved_archive is not None and (saved_archive.sha256 != checksum or saved_archive.split_id != "train"):
+        raise ValueError(f"Catalog archive provenance changed for {key}")
+    if saved_archive is None:
+        db.add(DatasetArchive(key=key, split_id="train", sha256=checksum, bytes=size))
+        db.flush()
+
+
+def ingest(db, root):
+    initialize_catalog(db)
     counts = {"archives": 0, "selected": 0, "inserted": 0, "active_flows": 0, "inserted_port_observations": 0}
     for key, archive, members, rows in demonstration_rows(root):
         verified_archive = digest_file(archive)
-        saved_archive = db.get(DatasetArchive, key)
-        if saved_archive is not None and (saved_archive.sha256 != verified_archive or saved_archive.split_id != "train"):
-            raise ValueError(f"Catalog archive provenance changed for {key}")
-        if saved_archive is None:
-            db.add(DatasetArchive(key=key, split_id="train", sha256=verified_archive, bytes=archive.stat().st_size))
-            db.flush()
+        register_archive(db, key, verified_archive, archive.stat().st_size)
         counts["archives"] += 1
         outcomes = None
         for row in rows:
@@ -181,23 +219,8 @@ def ingest(db, root):
             metrics = configuration_metrics(document)
             counts["selected"] += 1
             counts["active_flows"] += metrics["active_flows"]
-            existing = db.get(DatasetScenario, parts["id"])
-            if existing is not None:
-                if existing.provenance != parts["provenance"]:
-                    raise ValueError(f"Catalog configuration provenance changed for {parts['id']}")
+            if not register_scenario(db, parts, metrics, key, row, COLLECTION):
                 continue
-            topology_id, routing_id = parts["topology_id"], parts["routing_id"]
-            if db.get(DatasetTopology, topology_id) is None:
-                db.add(DatasetTopology(sha256=topology_id, nodes=parts["nodes"], links=parts["links"]))
-                db.flush()
-            if db.get(DatasetRouting, routing_id) is None:
-                db.add(DatasetRouting(sha256=routing_id, topology_id=topology_id, routes=parts["routes"]))
-                db.flush()
-            db.add(DatasetScenario(id=parts["id"], archive_key=key, archive_row=row,
-                                   topology_id=topology_id, routing_id=routing_id,
-                                   provenance=parts["provenance"], capacities=parts["capacities"], **metrics))
-            db.flush()
-            db.add(DatasetCollectionScenario(collection_id=COLLECTION, scenario_id=parts["id"]))
             db.add_all(DatasetFlow(scenario_id=parts["id"], position=i, **flow)
                        for i, flow in enumerate(parts["flows"]))
             if outcomes is None:
@@ -218,10 +241,14 @@ def ingest(db, root):
 
 def permitted_scenarios():
     keys = [key for key in DEMO_ARCHIVES if approved_archive_key(key)]
-    return (select(DatasetScenario).join(DatasetArchive)
-            .join(DatasetCollectionScenario, DatasetCollectionScenario.scenario_id == DatasetScenario.id)
-            .where(DatasetArchive.split_id == "train", DatasetScenario.archive_key.in_(keys),
-                   DatasetCollectionScenario.collection_id == COLLECTION))
+    memberships = select(DatasetCollectionScenario.scenario_id).where(
+        DatasetCollectionScenario.scenario_id == DatasetScenario.id)
+    legacy = memberships.where(DatasetCollectionScenario.collection_id == COLLECTION).exists()
+    access = DatasetScenario.archive_key.in_(keys) & legacy
+    if settings.gnnet_warehouse_dir:
+        warehouse = memberships.where(DatasetCollectionScenario.collection_id == WAREHOUSE_COLLECTION).exists()
+        access = access | (DatasetScenario.archive_key.not_in(reserved_archives()) & warehouse)
+    return select(DatasetScenario).join(DatasetArchive).where(DatasetArchive.split_id == "train", access)
 
 
 def catalog_configuration(db, scenario):

@@ -3,13 +3,14 @@ from collections import Counter
 from functools import lru_cache
 import gzip
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 
 import networkx as nx
 
 from ..config import settings
-from ..gnn.gnnet import _parse_gml, _read_route_file, _traffic_values, _with_bandwidth_overrides
+from ..gnn.gnnet import _apply_bandwidth_overrides, _parse_gml, _parse_route_lines, _traffic_values
 from ..gnn.gnnet_audit import _archive_members
 from ..gnnet_document import GnnetDocument
 
@@ -60,28 +61,45 @@ def demonstration_archive(root, key):
 
 def load_configuration(root, key, row, expected_id=None, *, members=None):
     archive = demonstration_archive(root, key)
-    size = int(key.split("/")[0])
     if members is None:
         members = _archive_members(archive, ("input_files.txt", "traffic.txt"))
     reference = members["input_files.txt"][row]
     workload = members["traffic.txt"][row]
+    return configuration_document(
+        key, row, reference, workload, lambda directory, name: child_file(archive.parent / directory, name).read_bytes(),
+        expected_id=expected_id,
+    )
+
+
+@lru_cache(maxsize=16)
+def graph_layout(graph_bytes):
+    graph = _parse_gml(BytesIO(graph_bytes))
+    return graph, nx.spring_layout(graph.to_undirected(), seed=41, iterations=60, scale=520)
+
+
+@lru_cache(maxsize=64)
+def archived_routes(route_bytes, size):
+    return _parse_route_lines(route_bytes.decode("utf-8", errors="replace").splitlines(), size, "GNNet route file")
+
+
+def configuration_document(key, row, reference, workload, read_asset, *, expected_id=None):
+    size = int(key.split("/")[0])
     identity, graph_name, routing_name, *override = reference.split(";")
     if (expected_id is not None and identity != expected_id) or len(override) > 1:
         raise ValueError("The catalogued GNNet scenario identity changed.")
-    graph_path = child_file(archive.parent / "graphs", graph_name)
-    route_path = child_file(archive.parent / "routings", routing_name)
-    graph = _parse_gml(graph_path)
+    graph_bytes = read_asset("graphs", graph_name)
+    route_bytes = read_asset("routings", routing_name)
+    graph, layout = graph_layout(graph_bytes)
     fingerprint = sha256()
-    for value in (reference.encode(), workload.encode(), graph_path.read_bytes(), route_path.read_bytes()):
+    for value in (reference.encode(), workload.encode(), graph_bytes, route_bytes):
         fingerprint.update(len(value).to_bytes(8, "big"))
         fingerprint.update(value)
     if override:
-        file = child_file(archive.parent / "links_bw", override[0])
-        fingerprint.update(file.read_bytes())
-        graph = _with_bandwidth_overrides(graph, file)
+        override_bytes = read_asset("links_bw", override[0])
+        fingerprint.update(override_bytes)
+        graph = _apply_bandwidth_overrides(graph, override_bytes.decode("utf-8").splitlines(), override[0])
     if not graph.is_directed() or sorted(graph) != list(range(size)):
         raise ValueError("The catalogue expects compact identities on a directed GNNet graph.")
-    layout = nx.spring_layout(graph.to_undirected(), seed=41, iterations=60, scale=520)
     arcs = {}
     for source, target, attrs in graph.edges(data=True):
         if (source, target) in arcs:
@@ -98,7 +116,7 @@ def load_configuration(root, key, row, expected_id=None, *, members=None):
                       "forward": forward, "reverse": reverse})
     rates = _traffic_values(workload, size * size)
     fields = workload.partition("|")[2].rstrip(";").split(";")
-    routes = _read_route_file(route_path, size)
+    routes = archived_routes(route_bytes, size)
     if any(rate > 0 and pair[0] != pair[1] and pair not in routes
            for index, (rate, _) in enumerate(rates) for pair in (divmod(index, size),)):
         raise ValueError("A configured GNNet demand has no explicit route.")

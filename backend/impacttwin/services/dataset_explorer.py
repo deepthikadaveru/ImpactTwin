@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..dataset_models import (
     DatasetArchive, DatasetCheckpoint, DatasetOutcome, DatasetPortOutcome, DatasetReveal, DatasetRun, DatasetRunModel,
     DatasetScenario,
@@ -19,8 +20,11 @@ from ..db import get_db
 from ..studio_models_base import Name, StudioModel
 from . import gnnet_forecast, studio
 from .dataset_catalog import (
-    COLLECTION, POLICY, SOURCE, UNITS, catalog_configuration, permitted_scenarios, scenario_id,
+    COLLECTION, POLICY, SOURCE, UNITS, WAREHOUSE_COLLECTION, catalog_configuration, digest_file,
+    load_outcomes, load_port_outcomes, permitted_scenarios, scenario_id,
 )
+from .gnnet_warehouse import line, permitted_key
+from .warehouse_catalog import scenario_warehouse
 
 router = APIRouter(prefix="/api/dataset-explorer", tags=["Dataset Explorer"])
 TARGETS = ("delay", "delay_variance", "drop_fraction")
@@ -47,9 +51,25 @@ def summary(row):
 
 def get_scenario(db, key):
     row = db.scalar(permitted_scenarios().where(DatasetScenario.id == key))
-    if row is None or scenario_id(row.provenance) != key or row.provenance["archive"] != row.archive_key:
+    if (row is None or scenario_id(row.provenance) != key or row.provenance["archive"] != row.archive_key
+            or row.provenance["partition"] != "train"
+            or settings.gnnet_warehouse_dir and not permitted_key(row.archive_key)):
         raise HTTPException(404, "Permitted catalog scenario not found.")
     return row
+
+
+def warehouse_document(warehouse, row):
+    document = warehouse.configuration(row.archive_key, row.archive_row, expected_id=row.provenance["scenario"])
+    if document.provenance.model_dump(mode="json") != row.provenance:
+        raise HTTPException(503, "The warehouse configuration does not match the indexed fingerprint.")
+    return document
+
+
+def read_configuration(db, row):
+    with scenario_warehouse(db, row) as warehouse:
+        if warehouse is not None:
+            return warehouse_document(warehouse, row), "warehouse"
+        return catalog_configuration(db, row), "catalog"
 
 
 def get_run(db, run_id):
@@ -77,7 +97,8 @@ def inventory(db: Session = Depends(get_db)):
         func.count(func.distinct(permitted.c.topology_id)), func.count(func.distinct(permitted.c.routing_id)),
         func.coalesce(func.sum(permitted.c.active_flows), 0),
     )).one()
-    return {"source": SOURCE, "collection": COLLECTION, "units": UNITS,
+    return {"source": SOURCE, "collection": WAREHOUSE_COLLECTION if settings.gnnet_warehouse_dir else COLLECTION,
+            "units": UNITS,
             "splits": [{"id": split, "access": access,
                         "catalogued_scenarios": scenarios if split == "train" else 0}
                        for split, access in POLICY.items()],
@@ -90,6 +111,7 @@ def inventory(db: Session = Depends(get_db)):
 @router.get("/scenarios")
 def scenarios(
     db: Annotated[Session, Depends(get_db)],
+    split: Literal["train", "validation", "test", "test-with-labels"] | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     node_count: Annotated[int | None, Query(ge=25, le=50)] = None,
     topology: Annotated[str | None, Query(pattern="^[a-f0-9]{64}$")] = None,
@@ -104,6 +126,8 @@ def scenarios(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
+    if split not in (None, "train"):
+        return {"total": 0, "items": [], "limit": limit, "offset": offset}
     query = permitted_scenarios()
     if q:
         query = query.where(or_(DatasetScenario.id.startswith(q, autoescape=True),
@@ -145,27 +169,28 @@ def scenarios(
 def configuration(scenario_key: str, db: Session = Depends(get_db)):
     row = get_scenario(db, scenario_key)
     archive = db.get(DatasetArchive, row.archive_key)
-    return summary(row) | {"document": catalog_configuration(db, row), "archive_sha256": archive.sha256,
-                           "units": UNITS}
+    document, storage = read_configuration(db, row)
+    return summary(row) | {"document": document, "archive_sha256": archive.sha256, "units": UNITS, "storage": storage}
 
 
 @router.get("/scenarios/{scenario_key}/preview")
 def preview(scenario_key: str, db: Session = Depends(get_db)):
     row = get_scenario(db, scenario_key)
-    document = catalog_configuration(db, row)
-    return summary(row) | {"nodes": document.nodes, "links": document.links}
+    document, storage = read_configuration(db, row)
+    return summary(row) | {"nodes": document.nodes, "links": document.links, "storage": storage}
 
 
 @router.post("/scenarios/{scenario_key}/projects", status_code=201)
 def save_project(scenario_key: str, payload: CatalogProject, db: Session = Depends(get_db)):
     row = get_scenario(db, scenario_key)
-    return studio.insert(db, payload.name, payload.description, catalog_configuration(db, row))
+    document, _ = read_configuration(db, row)
+    return studio.insert(db, payload.name, payload.description, document)
 
 
 @router.post("/scenarios/{scenario_key}/predictions", status_code=201)
 def predict(scenario_key: str, db: Session = Depends(get_db)):
     row = get_scenario(db, scenario_key)
-    document = catalog_configuration(db, row)
+    document, _ = read_configuration(db, row)
     try:
         predictions = gnnet_forecast.predict_configuration(document)
     except gnnet_forecast.InferenceUnavailable as exc:
@@ -245,23 +270,42 @@ def calculate_comparison(actuals, outputs):
     return comparisons
 
 
+def reveal_measurements(db, scenario):
+    with scenario_warehouse(db, scenario) as warehouse:
+        if warehouse is not None:
+            key = scenario.archive_key
+            manifest = warehouse.manifest(key)
+            if digest_file(warehouse.shard(key, manifest[0])) != manifest[2]:
+                raise HTTPException(503, "Warehouse measurement shard failed its checksum.")
+            document = warehouse_document(warehouse, scenario)
+            labels = warehouse.members(key, scenario.archive_row, columns=("path_outcomes", "ports_queues"))
+            paths = list(load_outcomes(document, line(labels["path_outcomes"])))
+            ports = list(load_port_outcomes(document, line(labels["ports_queues"])))
+        else:
+            paths = [{"source": row.source, "target": row.target, "generated": row.generated, "dropped": row.dropped,
+                      "supplemental": row.supplemental, **{target: getattr(row, target) for target in TARGETS}}
+                     for row in db.scalars(select(DatasetOutcome).where(DatasetOutcome.scenario_id == scenario.id))]
+            ports = [{"source": row.source, "target": row.target, "measurements": row.measurements}
+                     for row in db.scalars(select(DatasetPortOutcome).where(DatasetPortOutcome.scenario_id == scenario.id))]
+    actuals = [{"source": row["source"], "target": row["target"],
+                "generated_packet_rate": row["generated"], "dropped_packet_rate": row["dropped"],
+                "supplemental": row["supplemental"], **{target: row[target] for target in TARGETS}}
+               for row in sorted(paths, key=lambda item: (item["source"], item["target"]))]
+    directed = [{"source": port["source"], "target": port["target"], **port["measurements"]}
+                for port in sorted(ports, key=lambda item: (item["source"], item["target"]))]
+    return actuals, directed
+
+
 @router.post("/runs/{run_id}/reveal")
 def reveal_outcomes(run_id: str, db: Session = Depends(get_db)):
     run = get_run(db, run_id)
     reveal = db.get(DatasetReveal, run.id)
     if reveal is None:
-        outcomes = db.scalars(select(DatasetOutcome).where(DatasetOutcome.scenario_id == run.scenario_id)
-                             .order_by(DatasetOutcome.source, DatasetOutcome.target)).all()
-        if not outcomes:
+        actuals, directed = reveal_measurements(db, get_scenario(db, run.scenario_id))
+        if not actuals:
             raise HTTPException(404, "No permitted simulator outcomes are available for this scenario.")
-        actuals = [{"source": row.source, "target": row.target, **{target: getattr(row, target) for target in TARGETS},
-                    "generated_packet_rate": row.generated, "dropped_packet_rate": row.dropped,
-                    "supplemental": row.supplemental} for row in outcomes]
-        ports = db.scalars(select(DatasetPortOutcome).where(DatasetPortOutcome.scenario_id == run.scenario_id)
-                           .order_by(DatasetPortOutcome.source, DatasetPortOutcome.target))
         comparison = {"evidence": "gnnet_training_simulation", "units": UNITS, "actuals": actuals,
-                      "directed_port_actuals": [{"source": port.source, "target": port.target, **port.measurements}
-                                                for port in ports],
+                      "directed_port_actuals": directed,
                       "models": calculate_comparison(actuals, run.predictions["outputs"])}
         reveal = DatasetReveal(run_id=run.id, revealed_at=utc_now(), comparison=comparison)
         db.add(reveal)

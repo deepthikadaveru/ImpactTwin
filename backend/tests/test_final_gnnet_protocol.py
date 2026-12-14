@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from impacttwin.gnn.campaign import configuration_batch, make_batch
@@ -29,17 +30,21 @@ def test_full_scenario_inputs_match_training_without_outcomes(monkeypatch):
         pytest.skip("Local GNNet dataset is unavailable")
     monkeypatch.syspath_prepend(str(root / "scripts"))
     from predict_gnnet_scenario import scenario
-    from run_gnnet_quality_campaign import read_comparison_plan
+    from impacttwin.services.gnnet_examples import DEMO_ARCHIVES, demonstration_archive
 
-    plan = read_comparison_plan(root / "docs/experiments/gnnet-campaign/final-protocol.json.gz")
-    archive = plan["archives"]["selection"][0]
-    meta, row = next(iter_archive(train / archive, train, {2}, training_inputs=True))
+    archive = demonstration_archive(train, DEMO_ARCHIVES[0])
+    meta, row = next(iter_archive(archive, train, {11}, training_inputs=True))
     old_x, old_edges, _, _ = make_batch(meta, row, list(range(4)))
     graph, routes, traffic = scenario(train, meta["id"])
+    traffic_array = np.asarray(traffic, dtype=np.float64)
+    np.testing.assert_array_equal(traffic_array, row["traffic_rows"])
     pairs = [(*divmod(int(index), meta["n"]), *traffic[int(index)]) for index in row["index"][:4]]
-    x, edges = configuration_batch(graph, routes, _scenario_load(graph, routes, traffic), pairs)
+    x, edges = configuration_batch(graph, routes, _scenario_load(graph, routes, traffic_array), pairs)
     torch.testing.assert_close(x, old_x, rtol=0, atol=0)
     torch.testing.assert_close(edges, old_edges, rtol=0, atol=0)
+    # The config-only caller also supports ordinary floats. This can round a node summary one float32 step differently.
+    native, _ = configuration_batch(graph, routes, _scenario_load(graph, routes, traffic), pairs)
+    np.testing.assert_array_max_ulp(native.numpy(), x.numpy(), maxulp=1)
     assert routes == _read_route_file(row["route_path"], meta["n"])
     assert sorted(graph.edges()) == sorted(_topology(row["graph_path"]).edges())
 

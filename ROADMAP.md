@@ -2,6 +2,8 @@
 
 The [master product specification](docs/MASTER_PRODUCT_SPECIFICATION.md) and [beginner-first UX brief](docs/UX_ACCEPTANCE_SPECIFICATION.md) define product acceptance. Follow the [implementation tracker](docs/PRODUCT_IMPLEMENTATION_TRACKER.md) for evidence by milestone. GNNet capacity alternatives now persist by revision. The next product slice is synchronized comparison and evidence-bound reports. Model qualification and safe project-scoped lab validation have their own evidence gates.
 
+The [warehouse pilot](docs/GNNET_WAREHOUSE.md) supports an opt-in Dataset Explorer source from approved training shards. Continue the Explorer and Blind Prediction Challenge UI against these verified contracts. Keep the archive-backed research path and raw backups while evaluating any wider warehouse footprint.
+
 The [December 13 Kaggle export and development replay](docs/experiments/gnnet-campaign/model-readiness-20261213.md) verified four common completed tiers and reproducible local serving. The approved [Tier 5 continuation](docs/GNNET_TIER5_CONTINUATION.md) can complete the second seed and record the shared gate. Independently authorize calibration and evaluation and address the documented feature-parity archive exposure before interpreting holdout evidence. A separate approval and fixed manifest govern the official labelled test. The product and local CPU serving do not require a persistent cloud connection.
 
 The [pre-training audit](docs/PRETRAINING_AUDIT.md) records the current blockers, saved checkpoints and CPU budgets. Freeze a 25–50-node GNNet development/demo holdout and the matched four-architecture protocol before resuming fits.

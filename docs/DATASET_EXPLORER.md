@@ -2,6 +2,8 @@
 
 The Dataset Explorer serves a bounded collection from the official GNNet 2021 training partition. It supports network inspection, project import and a blind demonstration where the server commits predictions before reading simulator measurements. The collection can include cases previously seen during fitting. Its comparison errors describe each demonstration and carry no independent validation weight. [GNNet dataset format](https://bnn.upc.edu/challenge/gnnet2021/dataset/) · [Locked evaluation protocol](experiments/gnnet-campaign/final-protocol.md)
 
+The optional warehouse source serves approved training examples with the same API. It adds a `split` filter and identifies the backing storage on scenario details and previews. Protected and unindexed partitions return empty search results. [Warehouse layout, setup and feasibility](GNNET_WAREHOUSE.md)
+
 ## Existing components and storage decision
 
 SQLAlchemy already manages the application database, including Studio projects, append-only revisions and saved directed capacity alternatives. The catalog adds tables without rewriting those records. Saving a scenario uses Studio's existing project and revision functions. An original GNNet configuration keeps its explicit routes, physical link geometry, directed ports, workload and revision-independent source identity. Those archived routes are separate from FRR-installed routes.
