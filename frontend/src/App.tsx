@@ -6,7 +6,7 @@ import Planner from './Planner';
 import Studio from './Studio';
 import ResearchReview from './ResearchReview';
 import './planner.css';
-import { Discovery } from './ImmersiveExperience';
+import HomeReview from './HomeReview';
 import AcademyReview from './AcademyReview';
 import './immersive.css';
 import DatasetReview, { type CatalogSelection } from './DatasetReview';
@@ -35,10 +35,10 @@ export default function App(){
  <header className="rv-masthead"><button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/>ImpactTwin</button>
  <nav aria-label="Main navigation" className="rv-editions"><button aria-current={page==='Academy'?'page':undefined} onClick={()=>navigate('Academy')}>Learn</button><button aria-current={steps.includes(page)||page==='Network Designer'?'page':undefined} onClick={()=>navigate('Dataset Explorer')}>Studio</button><button aria-current={page==='About'?'page':undefined} onClick={()=>navigate('About')}>About</button></nav>
  <label className="rv-library"><span>Your work</span><select aria-label="Your work" value={['My Projects','Experiment History','Network Designer'].includes(page)?page:''} onChange={e=>{if(e.target.value)navigate(e.target.value as Page)}}><option value="">Library ▾</option><option>My Projects</option><option>Experiment History</option><option>Network Designer</option></select></label></header>
- <main className={'rv-content'+(page==='Academy'?' ac-page':'')}>
+ <main className={'rv-content'+(page==='Academy'?' ac-page':page==='Home'?' home-page':'')}>
  {(steps.includes(page)||page==='Network Designer')&&<><div className="rv-context"><span className="rv-context-label">WORKING NETWORK</span><strong>{catalog?'GNNet · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'Choose a network from the collection'}</strong>{catalog&&<button className="rv-text-link" onClick={()=>setCatalog(undefined)}>Clear selection</button>}</div><nav className="rv-journey" aria-label="Network workflow">{steps.map((p,i)=><button key={p} aria-current={page===p?'step':undefined} onClick={()=>go(p)}><span className="rv-step-num">0{i+1}</span><span>{stepNames[i]}</span><small>{p}</small></button>)}</nav></>}
  {error&&<p role="alert" className="inline-error">{error}</p>}
- {page==='Home'&&<><section className="rv-heading"><small>NETWORK CHANGE IMPACT PREDICTION</small><h1>Know what happens before you make a change.</h1></section><Discovery open={enter}/></>}
+ {page==='Home'&&<HomeReview open={enter}/>}
  <div hidden={page!=='Academy'}><AcademyReview explore={()=>enter('atlas')}/></div>
  <div hidden={page!=='Dataset Explorer'}><DatasetReview onOpen={(value,destination)=>{setCatalog(value);navigate(destination)}} onProject={id=>{setCatalog(undefined);openProject(id)}}/></div>
  <div hidden={page!=='Network Designer'}><Studio showLabPlanner={()=>navigate('What-If Analysis')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry} onSnapshot={setSnapshot}/></div>
