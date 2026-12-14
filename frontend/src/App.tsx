@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Network } from 'lucide-react';
-import { api, apiUrl, exportUrl } from './api';
+import { api } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
 import Studio from './Studio';
-import CampaignProgress from './CampaignProgress';
+import ResearchReview from './ResearchReview';
 import './planner.css';
 import { Academy, Discovery, FieldGuide } from './ImmersiveExperience';
 import './immersive.css';
@@ -48,53 +48,6 @@ export default function App(){
  {page==='Digital Twin'&&<><div className="planner-title"><div><h1>Digital Twin</h1><p>Recorded lab measurements, restoration and evidence.</p></div><button className="control" onClick={()=>navigate('What-If Analysis')}>Return to plan</button></div><ChangeWorkspace topology={topology} initialTrial={trial}/></>}
  {page==='My Projects'&&<section className="rv-panel"><h1>My Projects</h1>{projects.filter(p=>!p.archived).map(p=><button className="rv-scenario" key={p.id} onClick={()=>openProject(p.id)}><span>{p.name}<small>Revision {p.revision}</small></span></button>)}<button className="action" onClick={()=>enter('build')}>Create network</button></section>}
  {page==='Experiment History'&&<section className="rv-panel"><h1>Experiment History</h1><p>Persisted Dataset Explorer runs. Full record display for review; structured history navigation is pending.</p><pre>{runs===undefined?'Loading records…':JSON.stringify(runs,null,2)}</pre></section>}
- {page==='Research & audit'&&<Research evidence={evidence}/>}
+ {page==='Research & audit'&&<ResearchReview/>}
  </main></div>
-}
-function Research({ evidence }: { evidence: Evidence | null }) {
-  const evaluation = evidence?.prediction?.simulator_development;
-  const [progress, setProgress] = useState<{ candidate: string; status: string; unique_paths: number;
-    unique_scenarios: number; recorded_at: string }[] | null>(null);
-  const [progressError, setProgressError] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    api<NonNullable<typeof progress>>('/api/research/progress', { signal: controller.signal }).then(setProgress)
-      .catch(() => { if (!controller.signal.aborted) setProgressError(true); });
-    return () => controller.abort();
-  }, []);
-  return <>
-    <div className="planner-title"><div><h1>Research &amp; audit</h1><p>Inspect the recorded inputs, validation results and limits behind the workspace.</p></div></div>
-    <CampaignProgress/>
-    <section className="workspace-card">
-      <h2>Performance-model evidence</h2>
-      <p>These checks use GNNet simulator data. The isolated lab is outside the training domain.</p>
-      {evaluation ? <details className="disclosure"><summary>Candidate architectures and validation statistics</summary>
-        <div className="table-scroll"><table>
-          <thead><tr><th>Target</th><th>Checkpoint architecture</th><th>Mean absolute error</th><th>90% nominal interval, archive coverage</th></tr></thead>
-          <tbody>{Object.entries(evaluation).map(([target, item]) => <tr key={target}><th>{target.replaceAll('_', ' ')}</th>
-            <td>{item.checkpoint.split(':')[0]}</td><td>{item.mae.toFixed(4)} simulator units</td>
-            <td>{(100 * item.archive_coverage).toFixed(1)}%</td></tr>)}</tbody>
-        </table></div><p>Archive coverage counts archives whose sampled paths all fell within the interval. Independent final test evaluation is pending.</p>
-      </details> : <p>No simulator validation report is available on this instance.</p>}
-    </section>
-    <section className="workspace-card">
-      <h2>Training coverage</h2>
-      <p>Distinct training paths and scenarios in the latest locally saved campaign reports. Counts alone do not establish model readiness.</p>
-      <details className="disclosure"><summary>Checkpoint progress</summary>
-        {progressError ? <p>Local training progress could not be loaded.</p> : progress === null ? <p role="status">Loading training progress…</p> :
-          progress.length ? <div className="table-scroll"><table>
-            <thead><tr><th>Candidate</th><th>Distinct paths</th><th>Training scenarios</th><th>Saved state</th></tr></thead>
-            <tbody>{progress.map((row) => <tr key={row.candidate}><th>{row.candidate}</th><td>{row.unique_paths.toLocaleString()}</td>
-              <td>{row.unique_scenarios.toLocaleString()}</td><td>{row.status.replaceAll('_', ' ')} · {new Date(row.recorded_at).toLocaleString()}</td></tr>)}</tbody>
-          </table></div> : <p>No local training reports are available on this instance.</p>}
-      </details>
-    </section>
-    <section className="workspace-card">
-      <h2>Recorded evidence and exports</h2>
-      <p>Use these exports for audits. Local campaign exports are stored separately from verified lab trial recordings.</p>
-      <div className="option-group"><a className="control" href={apiUrl('/api/lab/trials')} download="lab-evidence.json">Download lab evidence JSON</a>
-        <a className="control" href={exportUrl()}>Download campaign CSV</a>
-        <a className="control" href={apiUrl('/api/reports/summary')}>View campaign audit summary</a></div>
-    </section>
-  </>;
 }
