@@ -141,3 +141,29 @@
 }
 @media(max-width:1023px){.rv-horizontal.rv-studio-shell .rv-content.rv-studio-content{grid-template-columns:145px minmax(0,1fr)}.rv-stage-content{padding:14px}.rv-workflow-sidebar .rv-journey button{padding:10px 5px;font-size:12px}.rv-workflow-sidebar .rv-journey small{font-size:10px}}
 @media(max-width:680px){.rv-horizontal.rv-studio-shell .rv-content.rv-studio-content{display:block}.rv-workflow-sidebar{position:static;min-height:0;border-right:0;border-bottom:1px solid #c4d0c1;padding:8px}.rv-horizontal .rv-workflow-sidebar .rv-context{flex-direction:row;align-items:center;padding:0 5px 7px;margin:0 0 5px;gap:7px}.rv-workflow-sidebar .rv-journey{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}.rv-workflow-sidebar .rv-journey button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;padding:7px 2px}.rv-workflow-sidebar .rv-journey small{display:none}.rv-stage-content{padding:10px}}
+
+/* Readable live results and graph magnification, without changing browser zoom. */
+.pg-canvas-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pg-zoom{display:flex;align-items:center;gap:2px}
+.pg-zoom .control{min-width:32px;padding:5px 8px;font-size:15px}
+.pg-zoom .control:nth-child(2){min-width:54px;font-size:12px}
+.pg-summary small{font-size:14px;line-height:1.35;font-weight:500}
+.pg-summary strong{font-size:25px;line-height:1.2}
+.pg-compare .pg-summary strong{font-size:20px}
+.pg-legend{font-size:13px;line-height:1.4}
+.pg-route-result small{font-size:12px}
+.pg-route-result h3{font-size:21px;line-height:1.25}
+.pg-route-result p{font-size:15px;line-height:1.5}
+.pg-workspace label{font-size:14px}
+.pg-controls p{font-size:14px;line-height:1.5}
+.pg-control-title h2{font-size:22px}
+.pg-capacity-delta small{font-size:13px}
+@media(min-width:1024px) and (min-height:620px){
+ .pg-header p{font-size:14px}
+ .pg-experiments button{font-size:12px}
+ .pg-canvas-head h2{font-size:19px}
+ .pg-endpoints select{font-size:14px}
+ .pg-summary>div{padding:9px 10px}
+ .pg-diagram{height:clamp(165px,calc(100dvh - 465px),370px)}
+}
+@media(max-width:680px){.pg-summary small{font-size:12px}.pg-summary strong{font-size:20px}.pg-canvas-tools{justify-content:flex-start}.pg-canvas-head{flex-wrap:wrap}}
