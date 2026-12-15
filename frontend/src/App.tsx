@@ -4,6 +4,7 @@ import { api } from './api';
 import ChangeWorkspace, { type Evidence, type Topology } from './ChangeWorkspace';
 import Planner from './Planner';
 import Studio from './Studio';
+import NetworkEntry from './NetworkEntry';
 import ResearchReview from './ResearchReview';
 import './planner.css';
 import { Discovery } from './ImmersiveExperience';
@@ -22,6 +23,7 @@ const steps: Page[]=['Dataset Explorer','Network Analyzer','Performance Predicti
 const stepNames=['Explore','Understand','Predict','Experiment','Verify'];
 export default function App(){
  const [page,setPage]=useState<Page>('Home');
+ const [entryMode,setEntryMode]=useState<'build'|'import'>();
  const [starter,setStarter]=useState<StarterSelection>(),[practiceSerial,setPracticeSerial]=useState(0);
  const practicePages:Record<PracticeStage,Page>={understand:'Network Analyzer',predict:'Performance Prediction',experiment:'What-If Analysis',verify:'Digital Twin'};
  const practiceStage:PracticeStage=page==='Performance Prediction'?'predict':page==='What-If Analysis'?'experiment':page==='Digital Twin'?'verify':'understand';
@@ -35,8 +37,8 @@ export default function App(){
  useEffect(()=>{const c=new AbortController();api<Evidence|null>('/api/lab/trials',{signal:c.signal}).then(setEvidence).catch(()=>{if(!c.signal.aborted)setEvidenceError(true)});api<Topology>('/api/topology',{signal:c.signal}).then(setTopology).catch(()=>{});return()=>c.abort()},[]);
  useEffect(()=>{const c=new AbortController();if(page==='Experiment History')api<unknown>('/api/dataset-explorer/runs',{signal:c.signal}).then(setRuns).catch(e=>{if(!c.signal.aborted)setError(e.message)});if(page==='My Projects')api<Snapshot[]>('/api/studio/projects',{signal:c.signal}).then(setProjects).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[page]);
  function navigate(p:Page){setError('');setPage(p);window.scrollTo(0,0)}
- function openProject(id:string){setStarter(undefined);setCatalog(undefined);setEntry(e=>({action:'project',id,serial:(e?.serial??0)+1}));navigate('Network Designer')}
- function enter(destination:'learn'|'atlas'|'import'|'build'){if(destination==='learn'){navigate('Academy');return}if(destination==='atlas'){navigate('Dataset Explorer');return}setStarter(undefined);setCatalog(undefined);setEntry(e=>({action:destination,serial:(e?.serial??0)+1}));navigate('Network Designer')}
+ function openProject(id:string){setEntryMode(undefined);setStarter(undefined);setCatalog(undefined);setEntry(e=>({action:'project',id,serial:(e?.serial??0)+1}));navigate('Network Designer')}
+ function enter(destination:'learn'|'atlas'|'import'|'build'){if(destination==='learn'){navigate('Academy');return}if(destination==='atlas'){navigate('Dataset Explorer');return}setStarter(undefined);setCatalog(undefined);setEntryMode(destination);setEntry(undefined);navigate('Network Designer')}
  function go(p:Page){if(p==='What-If Analysis'&&gnnetSelected&&!catalog&&!starter){setPlanRequest(r=>r+1);navigate('Network Designer')}else navigate(p)}
  return <div className={'administrator immersive-app rv-shell rv-horizontal'+(studioPage?' rv-studio-shell':'')+(inPractice?' rv-practice-shell':'')}>
  <header className="rv-masthead"><button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/>ImpactTwin</button>
@@ -49,7 +51,8 @@ export default function App(){
  {page==='Home'&&<><section className="rv-heading"><small>NETWORK CHANGE IMPACT PREDICTION</small><h1>Know what happens before you make a change.</h1></section><Discovery open={enter}/></>}
  <div hidden={page!=='Academy'}><AcademyReview explore={()=>enter('atlas')}/></div>
  <div hidden={page!=='Dataset Explorer'}><DatasetReview onStarter={value=>{setStarter(value);setCatalog(undefined);setPracticeSerial(v=>v+1);navigate('Network Analyzer')}} onOpen={(value,destination)=>{setStarter(undefined);setCatalog(value);setExperimentArc(undefined);navigate(destination)}} onProject={id=>{setCatalog(undefined);openProject(id)}}/></div>
- <div hidden={page!=='Network Designer'}><Studio showLabPlanner={()=>navigate('What-If Analysis')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry} onSnapshot={setSnapshot} onExperiment={(name,document)=>{setCatalog(undefined);setStarter({name,document,lesson:'Your imported or created network. Compare changes against this configuration.'});setPracticeSerial(v=>v+1);navigate('What-If Analysis')}}/></div>
+ {page==='Network Designer'&&entryMode&&<NetworkEntry key={entryMode} mode={entryMode} onCancel={()=>{setEntryMode(undefined);navigate('Dataset Explorer')}} onOpen={value=>{if(value.document.format==='impacttwin.network.v1'&&value.document.nodes.length>=2){setSnapshot(value);setCatalog(undefined);setStarter({name:value.name,document:value.document,lesson:'Imported or created network. Compare cumulative changes against the locked original.'});setPracticeSerial(v=>v+1);setEntryMode(undefined);navigate('What-If Analysis')}else{openProject(value.id)}}}/>}
+ <div hidden={page!=='Network Designer'||!!entryMode}><Studio showLabPlanner={()=>navigate('What-If Analysis')} onGnnetSelected={setGnnetSelected} planRequest={planRequest} entry={entry} onSnapshot={setSnapshot} onExperiment={(name,document)=>{setCatalog(undefined);setStarter({name,document,lesson:'Your imported or created network. Compare changes against this configuration.'});setPracticeSerial(v=>v+1);navigate('What-If Analysis')}}/></div>
  {starter&&<div hidden={!inPractice}><Playground key={practiceSerial} starter={starter} stage={practiceStage} onStage={stage=>navigate(practicePages[stage])} onBack={()=>navigate('Dataset Explorer')} onProject={openProject}/></div>}
  <div hidden={page!=='Network Analyzer'||inPractice}>{catalog?<GuidedAnalyzer key={catalog.id} document={catalog.document} predict={()=>navigate('Performance Prediction')} plan={arc=>{setExperimentArc(arc);navigate('What-If Analysis')}}/>:<section className="rv-panel"><h1>Choose a network to analyze</h1><p>Open an actual dataset configuration or use the existing project designer for custom-network route review.</p><button className="action" onClick={()=>navigate('Dataset Explorer')}>Browse dataset</button><button className="control" onClick={()=>navigate('Network Designer')}>Open project designer</button></section>}</div>
  <div hidden={page!=='Performance Prediction'||inPractice}>{catalog?<PredictionReview key={catalog.id} value={catalog}/>:<section className="rv-panel"><h1>Choose a permitted dataset scenario</h1><p>Blind forecasts use verified local checkpoints. Custom and lab networks are not automatically supported.</p><button className="action" onClick={()=>navigate('Dataset Explorer')}>Choose scenario</button></section>}</div>
