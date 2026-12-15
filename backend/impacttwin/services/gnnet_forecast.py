@@ -327,3 +327,76 @@ def forecast_edits(document, edits):
                 "outputs":results}
     finally:
         INFERENCE.release()
+
+
+def forecast_custom(baseline, proposal):
+    """Exploratory transfer only: assume one native time unit = one second,
+    bandwidth/rate numeric inputs in kbit/s and packet size in bytes.
+    These are explicit feature mapping assumptions, not calibrated GNNet units.
+    """
+    import torch
+    from .packet_twin import prepare
+    from ..gnn.campaign import TARGETS, configuration_batch
+    from ..gnn.campaign_quality import decode, standardized
+    if not safe_headroom() or not INFERENCE.acquire(blocking=False):
+        raise InferenceUnavailable("GNNet inference requires 1.5 GiB available and an idle worker.")
+    try:
+        ids=sorted({node.id for doc in (baseline,proposal) for node in doc.nodes})
+        n=len(ids)
+        if not 25<=n<=50:
+            raise ValueError("Exploratory model transfer requires 25–50 routers.")
+        if any(node.kind!="router" for doc in (baseline,proposal) for node in doc.nodes):
+            raise ValueError("Only router-only designs are supported by these checkpoints.")
+        mapping={node:i for i,node in enumerate(ids)}
+        states=[]
+        active_sets=[]
+        for doc in (baseline,proposal):
+            raw,flows=prepare(doc)
+            graph=nx.DiGraph()
+            graph.add_nodes_from(range(n))
+            for a,b,attrs in raw.edges(data=True):
+                capacity=attrs["capacity"]*1000
+                if not 10000<=capacity<=100000:
+                    raise ValueError("Exploratory capacity mapping requires 10–100 Mb/s per direction.")
+                graph.add_edge(mapping[a],mapping[b],bandwidth=capacity)
+            routes={}
+            traffic=[(0.,0.)]*(n*n)
+            active=set()
+            for flow,paths in flows:
+                a,b=mapping[flow.source],mapping[flow.target]
+                active.add((a,b))
+                if len(paths)>1:
+                    raise ValueError("The explicit-route GNN does not support custom ECMP traffic splitting.")
+                if paths:
+                    routes[a,b]=[mapping[v] for v in paths[0]]
+                    traffic[a*n+b]=(flow.mbps*1000,flow.packet_bytes)
+            shared=_scenario_load(graph,routes,traffic)
+            if not shared[0] or any(shared[1][e]/c>MAX_FITTED_LOAD for e,c in shared[0].items()):
+                raise ValueError("Mapped configuration exceeds the fitted link load envelope.")
+            states.append((graph,routes,traffic,shared))
+            active_sets.append(active)
+        common=sorted(set(states[0][1])&set(states[1][1]))
+        supported=[(a,b) for a,b in common if all(len(state[1][a,b])-1<=MAX_FITTED_HOPS for state in states)]
+        if not supported:
+            raise ValueError("No common active reachable flow within six hops.")
+        models=configured_models()
+        results=[metadata|{"flows":[]} for _,_,metadata in models]
+        with torch.inference_mode():
+            for start in range(0,len(supported),BATCH_SIZE):
+                if not safe_headroom():
+                    raise InferenceUnavailable("Available-memory safeguard reached.")
+                chunk=supported[start:start+BATCH_SIZE]
+                batches=[configuration_batch(g,r,shared,[(a,b,*t[a*n+b]) for a,b in chunk]) for g,r,t,shared in states]
+                for (model,calibration,_),out in zip(models,results,strict=True):
+                    old,new=[decode(model(standardized(x,calibration),edges),calibration) for x,edges in batches]
+                    if not(torch.isfinite(old).all() and torch.isfinite(new).all()):
+                        raise RuntimeError("Nonfinite estimate.")
+                    for (a,b),before,after in zip(chunk,old.tolist(),new.tolist(),strict=True):
+                        out["flows"].append({"source":ids[a],"target":ids[b],"targets":{
+                            target:{"baseline":x,"proposed":y,"delta":y-x} for target,x,y in zip(TARGETS,before,after,strict=True)}})
+        return {"status":"exploratory_transfer","intervention_accuracy":"unverified",
+                "unit_mapping":"Mbps x 1000; packet bytes unchanged; native simulator delay units not calibrated",
+                "estimated_flows":len(supported),"active_flows":len(active_sets[0]),
+                "proposed_active_flows":len(active_sets[1]),"outputs":results}
+    finally:
+        INFERENCE.release()
