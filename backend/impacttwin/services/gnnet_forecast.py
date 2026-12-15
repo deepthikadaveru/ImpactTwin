@@ -330,7 +330,7 @@ def forecast_edits(document, edits):
 
 
 def forecast_custom(baseline, proposal):
-    """Exploratory transfer only: assume one native time unit = one second,
+    """Exploratory transfer only: no native time conversion is assumed,
     bandwidth/rate numeric inputs in kbit/s and packet size in bytes.
     These are explicit feature mapping assumptions, not calibrated GNNet units.
     """
@@ -343,8 +343,8 @@ def forecast_custom(baseline, proposal):
     try:
         ids=sorted({node.id for doc in (baseline,proposal) for node in doc.nodes})
         n=len(ids)
-        if not 25<=n<=50:
-            raise ValueError("Exploratory model transfer requires 25–50 routers.")
+        if not 25<=n<=50 or any(not 25<=len(doc.nodes)<=50 for doc in (baseline,proposal)):
+            raise ValueError("Exploratory model transfer requires 25–50 routers in each state and their union.")
         if any(node.kind!="router" for doc in (baseline,proposal) for node in doc.nodes):
             raise ValueError("Only router-only designs are supported by these checkpoints.")
         mapping={node:i for i,node in enumerate(ids)}
@@ -397,6 +397,11 @@ def forecast_custom(baseline, proposal):
         return {"status":"exploratory_transfer","intervention_accuracy":"unverified",
                 "unit_mapping":"Mbps x 1000; packet bytes unchanged; native simulator delay units not calibrated",
                 "estimated_flows":len(supported),"active_flows":len(active_sets[0]),
-                "proposed_active_flows":len(active_sets[1]),"outputs":results}
+                "proposed_active_flows":len(active_sets[1]),"outputs":results,
+                "abstentions":[{"source":ids[a],"target":ids[b],
+                                "reason":("not_active_in_both_states" if (a,b) not in active_sets[0]&active_sets[1]
+                                          else "unreachable_in_one_state" if (a,b) not in common
+                                          else "route_exceeds_six_hops")}
+                               for a,b in sorted((active_sets[0]|active_sets[1])-set(supported))]}
     finally:
         INFERENCE.release()
