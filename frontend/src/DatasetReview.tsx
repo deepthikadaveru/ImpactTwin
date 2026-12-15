@@ -3,11 +3,12 @@ import { Shuffle, Search, ArrowRight } from 'lucide-react';
 import { api } from './api';
 import type { GnnetDocument, Snapshot } from './studioTypes';
 import './review.css';
+import './studio-review.css';
 import { organizedPositions, DeviceGlyph, type LayoutMode } from './NetworkLayout';
 
 const root = '/api/dataset-explorer';
 export type CatalogSelection = { id: string; document: GnnetDocument };
-type Item = { id: string; node_count: number; active_flows: number; max_directed_offered_load_ratio: number; max_active_route_hops: number; provenance: { archive: string; row: number; graph: string } };
+type Item = { id: string; topology_id:string; routing_id:string; workload_intensity:number; node_count: number; active_flows: number; max_directed_offered_load_ratio: number; max_active_route_hops: number; provenance: { archive: string; row: number; graph: string } };
 type Preview = { nodes: GnnetDocument['nodes']; links: GnnetDocument['links'] };
 type Results = { total: number; items: Item[]; limit: number; offset: number };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -52,66 +53,27 @@ export function NetworkPicture({ document, selected, onSelect, route = [], load 
  </div>;
 }
 
-export default function DatasetReview({ onOpen, onProject }: {
- onOpen: (value: CatalogSelection, destination: 'Network Analyzer'|'Performance Prediction')=>void;
- onProject: (id:string)=>void;
-}) {
- const [q,setQ]=useState(''),[size,setSize]=useState(''),[condition,setCondition]=useState(''),[offset,setOffset]=useState(0);
- const [minHops,setMinHops]=useState(''),[maxHops,setMaxHops]=useState(''),[minIntensity,setMinIntensity]=useState(''),[maxIntensity,setMaxIntensity]=useState(''),[topology,setTopology]=useState('');
- const [seed,setSeed]=useState<number>(),[result,setResult]=useState<Results>(),[chosen,setChosen]=useState<CatalogSelection>();
- const [previews,setPreviews]=useState<Record<string,Preview|null>>({});
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[name,setName]=useState('');
- useEffect(()=>{
-  const controller=new AbortController();setBusy(true);setError('');
-  const p=new URLSearchParams({limit:'12',offset:String(offset)});
-  for(const [key,value] of Object.entries({q,node_count:size,congestion:condition,min_hops:minHops,max_hops:maxHops,min_intensity:minIntensity,max_intensity:maxIntensity,topology}))if(value)p.set(key,value);
-  if(seed!==undefined)p.set('seed',String(seed));
-  const timer=window.setTimeout(()=>{api<Results>(root+'/scenarios?'+p,{signal:controller.signal}).then(setResult).catch(e=>{if(!controller.signal.aborted){setError(message(e));setResult(undefined)}}).finally(()=>{if(!controller.signal.aborted)setBusy(false)})},180);
-  return ()=>{window.clearTimeout(timer);controller.abort()};
- },[q,size,condition,offset,seed,minHops,maxHops,minIntensity,maxIntensity,topology]);
- useEffect(()=>{
-  if(!result)return;
-  const controller=new AbortController();
-  setPreviews({});
-  async function loadPreviews(){
-   const items=result!.items;
-   for(let i=0;i<items.length;i+=3){
-    if(controller.signal.aborted)return;
-    await Promise.all(items.slice(i,i+3).map(async item=>{
-     try{const preview=await api<Preview>(root+'/scenarios/'+encodeURIComponent(item.id)+'/preview',{signal:controller.signal});if(!controller.signal.aborted)setPreviews(p=>({...p,[item.id]:preview}))}
-     catch{if(!controller.signal.aborted)setPreviews(p=>({...p,[item.id]:null}))}
-    }));
-   }
-  }
-  void loadPreviews();
-  return()=>controller.abort();
- },[result]);
- async function inspect(item:Item){
-  setError('');setChosen(undefined);setSaving(true);
-  try{const row=await api<{document:GnnetDocument}>(root+'/scenarios/'+encodeURIComponent(item.id));setChosen({id:item.id,document:row.document});setName('GNNet '+item.node_count+' routers · row '+item.provenance.row)}
-  catch(e){setError(message(e))}finally{setSaving(false)}
- }
- async function save(){
-  if(!chosen||!name.trim())return;setSaving(true);setError('');
-  try{const project=await api<Snapshot>(root+'/scenarios/'+encodeURIComponent(chosen.id)+'/projects',{method:'POST',body:JSON.stringify({name:name.trim(),description:'Saved from Dataset Explorer'})});onProject(project.id)}
-  catch(e){setError(message(e))}finally{setSaving(false)}
- }
- const reset=(fn:(v:string)=>void)=>(e:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>{setOffset(0);fn(e.target.value)};
- return <div className="rv-page"><header className="rv-heading"><small>DISCOVER / GNNet 2021</small><h1>Find your network.</h1><p>Pick a real network from the collection. Start small, explore a busy network, or find one by size. No networking knowledge required.</p></header>
- <div className="rv-discover-tabs" aria-label="Browse by objective">{[{label:"All networks",size:"",condition:""},{label:"Start small",size:"25",condition:""},{label:"Explore busy links",size:"",condition:"high"},{label:"Investigate overload",size:"",condition:"overloaded"},{label:"Larger networks",size:"50",condition:""}].map(p=><button key={p.label} aria-pressed={size===p.size&&condition===p.condition} onClick={()=>{setSize(p.size);setCondition(p.condition);setOffset(0)}}>{p.label}</button>)}</div>
- <section className="rv-filter"><label><Search size={15}/> Search<input value={q} onChange={reset(setQ)} placeholder="Archive, graph, route or scenario ID"/></label><label>Routers<select value={size} onChange={reset(setSize)}><option value="">All sizes</option>{[25,30,35,40,45,50].map(n=><option key={n}>{n}</option>)}</select></label><label>Configured load<select value={condition} onChange={reset(setCondition)}><option value="">Any condition</option><option value="below_high">Below 80%</option><option value="high">80–99.9%</option><option value="overloaded">At least 100%</option></select></label><button className="control" onClick={()=>{setOffset(0);setSeed(Date.now()%2147483647)}}><Shuffle size={15}/> Shuffle results</button></section>
- <details className="rv-more"><summary>Advanced filters</summary><div className="rv-filter">{[[minHops,setMinHops,'Minimum hops'],[maxHops,setMaxHops,'Maximum hops'],[minIntensity,setMinIntensity,'Minimum intensity'],[maxIntensity,setMaxIntensity,'Maximum intensity']].map(([v,f,label])=><label key={String(label)}>{String(label)}<input type="number" min="0" step="any" value={String(v)} onChange={reset(f as (v:string)=>void)}/></label>)}<label>Topology SHA-256<input value={topology} onChange={reset(setTopology)}/></label></div></details>
+export default function DatasetReview({onOpen,onProject}:{onOpen:(value:CatalogSelection,destination:'Network Analyzer'|'Performance Prediction')=>void;onProject:(id:string)=>void}){
+ const [items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[busy,setBusy]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const [size,setSize]=useState(''),[condition,setCondition]=useState(''),[q,setQ]=useState(''),[group,setGroup]=useState(''),[page,setPage]=useState(0),[sort,setSort]=useState('load');
+ const [previews,setPreviews]=useState<Record<string,Preview|null>>({}),[chosen,setChosen]=useState<CatalogSelection>(),[saving,setSaving]=useState(false),[name,setName]=useState('');
+ useEffect(()=>{const c=new AbortController();setBusy(true);setError('');setItems([]);setPreviews({});async function read(){try{const first=await api<Results>(root+'/scenarios?limit=100',{signal:c.signal});const all=[...first.items];for(let offset=100;offset<Math.min(first.total,1000);offset+=100){const next=await api<Results>(root+'/scenarios?limit=100&offset='+offset,{signal:c.signal});all.push(...next.items)}if(!c.signal.aborted){setItems(all);setTotal(first.total)}}catch(e){if(!c.signal.aborted)setError(message(e))}finally{if(!c.signal.aborted)setBusy(false)}}void read();return()=>c.abort()},[reload]);
+ const filtered=useMemo(()=>items.filter(x=>(!size||String(x.node_count)===size)&&(!condition||(condition==='low'?x.max_directed_offered_load_ratio<.8:condition==='busy'?x.max_directed_offered_load_ratio>=.8&&x.max_directed_offered_load_ratio<1:x.max_directed_offered_load_ratio>=1))&&(!q||[x.id,x.provenance.archive,x.provenance.graph,x.topology_id,x.routing_id].some(v=>v?.toLowerCase().includes(q.toLowerCase())))),[items,size,condition,q]);
+ const groups=useMemo(()=>{const map=new Map<string,Item[]>();for(const x of filtered){const a=map.get(x.topology_id)??[];a.push(x);map.set(x.topology_id,a)}return [...map.entries()].sort((a,b)=>a[1][0].node_count-b[1][0].node_count||a[0].localeCompare(b[0]))},[filtered]);
+ const labels=useMemo(()=>{const ids=[...new Set(items.map(x=>x.topology_id))].sort();return new Map(ids.map((id,i)=>[id,'Topology '+String(i+1).padStart(2,'0')]))},[items]);
+ const visible=useMemo(()=>group?filtered.filter(x=>x.topology_id===group).sort((a,b)=>sort==='load'?a.max_directed_offered_load_ratio-b.max_directed_offered_load_ratio:sort==='busy'?b.max_directed_offered_load_ratio-a.max_directed_offered_load_ratio:a.workload_intensity-b.workload_intensity):[],[filtered,group,sort]);
+ useEffect(()=>{const c=new AbortController();async function load(){for(let i=0;i<groups.length;i+=3){if(c.signal.aborted)return;await Promise.all(groups.slice(i,i+3).map(async ([key,rows])=>{try{const p=await api<Preview>(root+'/scenarios/'+encodeURIComponent(rows[0].id)+'/preview',{signal:c.signal});if(!c.signal.aborted)setPreviews(v=>({...v,[key]:p}))}catch{if(!c.signal.aborted)setPreviews(v=>({...v,[key]:null}))}}))}}if(!group)void load();return()=>c.abort()},[groups,group]);
+ async function inspect(item:Item){setError('');setSaving(true);try{const r=await api<{document:GnnetDocument}>(root+'/scenarios/'+encodeURIComponent(item.id));setChosen({id:item.id,document:r.document});setName('GNNet '+item.node_count+' routers · row '+item.provenance.row)}catch(e){setError(message(e))}finally{setSaving(false)}}
+ async function save(){if(!chosen||!name.trim())return;setSaving(true);try{const p=await api<Snapshot>(root+'/scenarios/'+encodeURIComponent(chosen.id)+'/projects',{method:'POST',body:JSON.stringify({name:name.trim(),description:'Saved from Dataset Explorer'})});setChosen(undefined);onProject(p.id)}catch(e){setError(message(e))}finally{setSaving(false)}}
+ function open(destination:'Network Analyzer'|'Performance Prediction'){if(chosen){onOpen(chosen,destination);setChosen(undefined)}}
+ function reset(){setSize('');setCondition('');setQ('');setGroup('');setPage(0)}
+ return <div className="rv-page sr-page"><header className="sr-heading"><div><small>GNNet 2021 / DATASET EXPLORER</small><h1>Network collection</h1><p>Choose a physical topology, then a routing and traffic configuration to investigate.</p></div><div className="sr-count"><strong>{new Set(items.map(x=>x.topology_id)).size}</strong> topologies <strong>{total.toLocaleString()}</strong> scenarios</div></header>
+ <div className="sr-filters"><label>Network size<select value={size} onChange={e=>{setSize(e.target.value);setGroup('');setPage(0)}}><option value="">All sizes</option>{[25,30,35,40,45,50].map(n=><option key={n} value={n}>{n} routers</option>)}</select></label><label>Traffic condition<select value={condition} onChange={e=>{setCondition(e.target.value);setGroup('');setPage(0)}}><option value="">All conditions</option><option value="low">Below 80% peak load</option><option value="busy">80% to below 100%</option><option value="overload">At least 100%</option></select></label><label>Search<input value={q} placeholder="Topology, archive or scenario ID" onChange={e=>{setQ(e.target.value);setGroup('');setPage(0)}}/></label><button className="control" onClick={reset}>Clear filters</button></div>
  {error&&<p role="alert" className="inline-error">{error}</p>}
- <section className="rv-atlas"><div className="rv-list-title"><h2>{busy?'Loading networks…':(result?.total??0).toLocaleString()+' networks to explore'}</h2><span className="rv-muted">GNNet · Real configurations</span></div>
- <div className="rv-gallery">{result?.items.map(item=>{
-  const p=previews[item.id];
-  return <button className={'rv-network-tile '+(chosen?.id===item.id?'rv-selected':'')} key={item.id} disabled={saving||busy} onClick={()=>void inspect(item)}>
-   {p?<NetworkPicture document={{nodes:p.nodes,links:p.links,flows:[]} as GnnetDocument} thumbnail/>:<div className="rv-thumbnail-pending">{p===null?'Preview unavailable':'Loading real topology…'}</div>}
-   <span className="rv-tile-info"><strong>{item.node_count} routers</strong><span>{item.active_flows.toLocaleString()} active flows · {item.max_active_route_hops} max hops</span><span className={item.max_directed_offered_load_ratio>=1?'rv-load-hot':'rv-load-normal'}>{(item.max_directed_offered_load_ratio*100).toFixed(1)}% peak offered load</span><span className="rv-tile-foot">Inspect network <ArrowRight size={16}/></span></span>
-  </button>
- })}</div>
- {!busy&&!result?.items.length&&!error&&<p>No matching scenarios in this local catalog. Try All networks.</p>}
- <div className="rv-pagination"><button className="control" disabled={!offset||busy} onClick={()=>setOffset(o=>Math.max(0,o-12))}>Previous</button><span>{result?.total?offset+1:0}–{Math.min(offset+12,result?.total??0)} of {result?.total??0}</span><button className="control" disabled={busy||!result||offset+12>=result.total} onClick={()=>setOffset(o=>o+12)}>Next</button></div></section>
- {chosen&&<div className="rv-detail-backdrop" onClick={()=>setChosen(undefined)}><section className="rv-panel rv-detail" role="dialog" aria-modal="true" aria-label="Network configuration" onClick={e=>e.stopPropagation()}><div className="rv-list-title"><h2>{chosen.document.nodes.length} routers · actual configuration</h2><button className="control" onClick={()=>setChosen(undefined)}>Close</button></div><NetworkPicture document={chosen.document} load/><p>{chosen.document.links.length} physical connections · {chosen.document.flows.filter(f=>f.offered_rate>0).length.toLocaleString()} active configured paths</p><p>Highlighted connections have configured offered load at or above capacity. This is not measured packet loss.</p><button className="action" onClick={()=>onOpen(chosen,'Network Analyzer')}>Open network</button><details><summary>Source details and save a copy</summary><p className="rv-muted">{chosen.document.provenance.archive}</p><label>Project name<input value={name} onChange={e=>setName(e.target.value)}/></label><button className="control" disabled={saving||!name.trim()} onClick={()=>void save()}>Save independent project</button></details></section></div>}
- </div>;
+ {busy?<p role="status">Reading the local catalog…</p>:!items.length?<section className="rv-panel"><h2>Catalog is empty</h2><p>The backend returned no permitted scenarios. Check the configured database and warehouse directory, then retry.</p><button className="control" onClick={()=>setReload(v=>v+1)}>Retry connection</button></section>:<>
+ {items.length<total&&<p>Showing the first {items.length} catalog records. Larger catalogs require server-side topology grouping.</p>}
+ {group?<><div className="sr-list-head"><button className="control" onClick={()=>{setGroup('');setPage(0)}}>← All topologies</button><h2>{labels.get(group)} · {visible.length} configurations</h2><label>Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(0)}}><option value="load">Lowest peak load</option><option value="busy">Highest peak load</option><option value="intensity">Traffic intensity</option></select></label></div><div className="sr-table"><table><thead><tr><th>Scenario</th><th>Active flows</th><th>Traffic intensity</th><th>Peak offered load</th><th>Max hops</th><th/></tr></thead><tbody>{visible.slice(page*15,page*15+15).map(x=><tr key={x.id}><td><strong>Row {x.provenance.row}</strong><small>{x.id.slice(0,12)}</small></td><td>{x.active_flows.toLocaleString()}</td><td>{Number(x.workload_intensity.toPrecision(4))}</td><td><span className={'sr-load '+(x.max_directed_offered_load_ratio>=1?'sr-hot':'')} >{(x.max_directed_offered_load_ratio*100).toFixed(1)}%</span></td><td>{x.max_active_route_hops}</td><td><button className="control" disabled={saving} onClick={()=>void inspect(x)}>Inspect <ArrowRight size={14}/></button></td></tr>)}</tbody></table></div><div className="rv-pagination"><button className="control" disabled={!page} onClick={()=>setPage(v=>v-1)}>Previous</button><span>{page*15+1}–{Math.min((page+1)*15,visible.length)} of {visible.length}</span><button className="control" disabled={(page+1)*15>=visible.length} onClick={()=>setPage(v=>v+1)}>Next</button></div></>:<><div className="sr-list-head"><h2>{groups.length} matching topologies</h2><span>{filtered.length} configurations</span></div><div className="sr-topologies">{groups.map(([id,rows])=>{const p=previews[id],loads=rows.map(x=>x.max_directed_offered_load_ratio);return <button className="sr-topology" key={id} onClick={()=>{setGroup(id);setPage(0)}}><div className="sr-topology-title"><strong>{labels.get(id)}</strong><span>{rows[0].node_count} routers</span></div>{p?<NetworkPicture document={{nodes:p.nodes,links:p.links,flows:[]} as GnnetDocument} thumbnail/>:<div className="rv-thumbnail-pending">{p===null?'Preview unavailable':'Loading topology…'}</div>}<div className="sr-topology-info"><strong>{rows.length} configurations</strong><span>{(Math.min(...loads)*100).toFixed(0)}–{(Math.max(...loads)*100).toFixed(0)}% peak offered load</span><span>{new Set(rows.map(x=>x.routing_id)).size} routing configurations</span><b>Browse scenarios <ArrowRight size={16}/></b></div></button>})}</div>{!groups.length&&<p>No topologies match these filters.</p>}</>}
+ </>}
+ {chosen&&<div className="rv-detail-backdrop" onClick={()=>setChosen(undefined)}><section className="rv-panel rv-detail" role="dialog" aria-modal="true" aria-label="Network configuration" onClick={e=>e.stopPropagation()}><div className="rv-list-title"><h2>{chosen.document.nodes.length} routers · row {chosen.document.provenance.row}</h2><button className="control" onClick={()=>setChosen(undefined)}>Close</button></div><NetworkPicture document={chosen.document} load/><p>{chosen.document.links.length} connections · {chosen.document.flows.filter(f=>f.offered_rate>0).length.toLocaleString()} active flows. Highlighted links have offered load at or above capacity, not measured loss.</p><div className="option-group"><button className="action" onClick={()=>open('Network Analyzer')}>Analyze network</button><button className="control" onClick={()=>open('Performance Prediction')}>Predict performance</button></div><details><summary>Save independent project</summary><label>Project name<input value={name} onChange={e=>setName(e.target.value)}/></label><button className="control" disabled={saving||!name.trim()} onClick={()=>void save()}>Save</button></details></section></div>}
+ </div>
 }
