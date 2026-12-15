@@ -487,3 +487,14 @@ def custom_forecast(payload: CustomForecastRequest):
         raise HTTPException(422, str(exc)) from exc
     except (OSError, RuntimeError, KeyError) as exc:
         raise HTTPException(503, "Verified provisional checkpoints unavailable.") from exc
+
+
+@router.post("/tools/paired-frr-bundle")
+def paired_frr_bundle(payload: TwinExperiment):
+    from .paired_lab import prepare_pair
+    try:
+        files = prepare_pair(payload.baseline, payload.proposed, payload.duration_seconds)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(bundle_zip(files), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="impacttwin-paired-frr.zip"'})
