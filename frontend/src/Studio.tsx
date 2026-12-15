@@ -28,8 +28,8 @@ const nextPort = (links: Connection[], id: string) => {
   return 'eth' + i;
 };
 
-export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, entry, onSnapshot }: {
-  onSnapshot?: (snapshot: Snapshot | null) => void; showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number; entry?: { action: 'atlas' | 'import' | 'build' | 'project'; serial: number; id?: string };
+export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, entry, onSnapshot, onExperiment }: {
+  onExperiment?: (name:string, document:StudioDocument)=>void; onSnapshot?: (snapshot: Snapshot | null) => void; showLabPlanner: () => void; onGnnetSelected: (selected: boolean) => void; planRequest: number; entry?: { action: 'atlas' | 'import' | 'build' | 'project'; serial: number; id?: string };
 }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [saved, setSaved] = useState<Snapshot | null>(null);
@@ -326,7 +326,7 @@ export default function Studio({ showLabPlanner, onGnnetSelected, planRequest, e
             <p>{saved.example ? 'Verified example. Duplicate to edit or open the lab planner.' :
               'Saved version ' + saved.loaded_revision + (dirty ? ' · Unsaved proposal' : '') + ' · Analysis workspace'}</p>
             <div className="option-group">
-              {saved.example && <button className="action" onClick={showLabPlanner}>Open verified lab planner</button>}
+              {saved.example && <button className="action" onClick={showLabPlanner}>Open verified lab planner</button>}{onExperiment&&<button className="action" disabled={busy||document.nodes.length<2} onClick={()=>onExperiment(name,document)}>Open experiment with this configuration</button>}
               <button className="control" onClick={duplicate} disabled={busy}>Duplicate saved version</button>
               <button className="control" onClick={() => downloadJson('impacttwin-network.json', { name, description, document })}>Export JSON</button>
               {!readOnly && <button className="action" disabled={!dirty && saved.loaded_revision === saved.revision} onClick={save}><Save size={16}/> Save new version</button>}
