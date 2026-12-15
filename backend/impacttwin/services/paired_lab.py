@@ -9,8 +9,8 @@ from .studio_lab import plan_bundle
 
 
 def prepare_pair(baseline, proposed, duration):
-    if not 1 <= duration <= 10:
-        raise ValueError("Lab traffic duration must be 1–10 seconds.")
+    if not 1 <= duration <= 10 or int(duration) != duration:
+        raise ValueError("Lab traffic duration must be an integer from 1–10 seconds.")
     token = uuid4().hex[:16]
     files = {}
     sides = {}
@@ -40,3 +40,45 @@ def prepare_pair(baseline, proposed, duration):
              "sha256":{name:sha256(value.encode()).hexdigest() for name,value in files.items()}}
     files["experiment.json"]=json.dumps(receipt,indent=2)+"\n"
     return files
+
+
+def review_receipt(baseline, proposed, receipt):
+    """Validate imported operator evidence against the exact original designs."""
+    from math import isfinite
+    if not isinstance(receipt,dict) or receipt.get("format")!="impacttwin.frr-outcomes.v1":
+        raise ValueError("Unsupported FRR outcome receipt.")
+    duration=receipt.get("duration_seconds")
+    if type(duration) not in (int,float) or not 1<=duration<=10 or int(duration)!=duration:
+        raise ValueError("Invalid recorded duration.")
+    cleaned={}
+    for side,doc in (("baseline",baseline),("proposed",proposed)):
+        data=receipt.get(side)
+        if not isinstance(data,dict) or data.get("configuration_sha256")!=sha256(doc.model_dump_json().encode()).hexdigest():
+            raise ValueError("Receipt does not match the current "+side+" configuration.")
+        expected={(f.source,f.target) for f in doc.demands if f.mbps>0}
+        rows=data.get("flows")
+        if not isinstance(rows,list) or len(rows)!=len(expected):
+            raise ValueError("Receipt has incomplete flow coverage.")
+        seen=set()
+        output=[]
+        for row in rows:
+            if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ("source","target")):
+                raise ValueError("Malformed receiver row.")
+            pair=(row["source"],row["target"])
+            if pair not in expected or pair in seen:
+                raise ValueError("Unexpected or duplicate receiver flow.")
+            seen.add(pair)
+            packets,lost=row.get("packets"),row.get("lost_packets")
+            if type(packets)!=int or type(lost)!=int or packets<=0 or not 0<=lost<=packets:
+                raise ValueError("Invalid receiver packet counters.")
+            for key in ("receiver_mbps","jitter_ms"):
+                v=row.get(key)
+                if type(v) not in (int,float) or not isfinite(v) or v<0:
+                    raise ValueError("Invalid receiver metric.")
+            output.append({"source":pair[0],"target":pair[1],"drop_fraction":lost/packets,
+                           "receiver_mbps":row["receiver_mbps"],"jitter_ms":row["jitter_ms"],
+                           "packets":packets,"lost_packets":lost})
+        cleaned[side]=output
+    return cleaned | {"duration_seconds":duration,"evidence":"operator_imported_frr_receipt",
+                      "configuration_match":True,"authenticity":"not_independently_attested",
+                      "delay_status":"one_way_delay_not_measured"}
