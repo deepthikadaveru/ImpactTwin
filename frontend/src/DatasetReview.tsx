@@ -5,6 +5,7 @@ import type { GnnetDocument, Snapshot } from './studioTypes';
 import './review.css';
 import './studio-review.css';
 import StarterNetworks from './StarterNetworks';
+import type { StarterSelection } from './Playground';
 import { organizedPositions, DeviceGlyph, type LayoutMode } from './NetworkLayout';
 
 const root = '/api/dataset-explorer';
@@ -54,7 +55,7 @@ export function NetworkPicture({ document, selected, onSelect, route = [], load 
  </div>;
 }
 
-export default function DatasetReview({onOpen,onProject}:{onOpen:(value:CatalogSelection,destination:'Network Analyzer'|'Performance Prediction')=>void;onProject:(id:string)=>void}){
+export default function DatasetReview({onOpen,onProject,onStarter}:{onStarter:(starter:StarterSelection)=>void;onOpen:(value:CatalogSelection,destination:'Network Analyzer'|'Performance Prediction')=>void;onProject:(id:string)=>void}){
  const [collection,setCollection]=useState<'starter'|'research'>('starter');
  const [items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[busy,setBusy]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const [size,setSize]=useState(''),[condition,setCondition]=useState(''),[q,setQ]=useState(''),[group,setGroup]=useState(''),[page,setPage]=useState(0),[sort,setSort]=useState('load');
@@ -71,7 +72,7 @@ export default function DatasetReview({onOpen,onProject}:{onOpen:(value:CatalogS
  function reset(){setSize('');setCondition('');setQ('');setGroup('');setPage(0)}
  return <div className="rv-page sr-page"><header className="sr-heading"><div><small>STUDIO / NETWORK COLLECTION</small><h1>Choose a network</h1><p>Start with a small practice network or explore real GNNet research configurations.</p></div><div className="sr-count"><strong>{new Set(items.map(x=>x.topology_id)).size}</strong> GNNet topologies <strong>{total.toLocaleString()}</strong> GNNet scenarios</div></header>
  <div className="rv-tabs"><button className="control" aria-pressed={collection==='starter'} onClick={()=>setCollection('starter')}>Starter networks · 3–7 routers</button><button className="control" aria-pressed={collection==='research'} onClick={()=>setCollection('research')}>GNNet research · 25–50 routers</button></div>
- {collection==='starter'?<StarterNetworks onProject={onProject}/>:<>
+ {collection==='starter'?<StarterNetworks onStarter={onStarter}/>:<>
  <div className="sr-filters"><label>Network size<select value={size} onChange={e=>{setSize(e.target.value);setGroup('');setPage(0)}}><option value="">All sizes</option>{[25,30,35,40,45,50].map(n=><option key={n} value={n}>{n} routers</option>)}</select></label><label>Traffic condition<select value={condition} onChange={e=>{setCondition(e.target.value);setGroup('');setPage(0)}}><option value="">All conditions</option><option value="low">Below 80% peak load</option><option value="busy">80% to below 100%</option><option value="overload">At least 100%</option></select></label><label>Search<input value={q} placeholder="Topology, archive or scenario ID" onChange={e=>{setQ(e.target.value);setGroup('');setPage(0)}}/></label><button className="control" onClick={reset}>Clear filters</button></div>
  {error&&<p role="alert" className="inline-error">{error}</p>}
  {busy?<p role="status">Reading the local catalog…</p>:!items.length?<section className="rv-panel"><h2>Catalog is empty</h2><p>The backend returned no permitted scenarios. Check the configured database and warehouse directory, then retry.</p><button className="control" onClick={()=>setReload(v=>v+1)}>Retry connection</button></section>:<>
