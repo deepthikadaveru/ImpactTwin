@@ -6,7 +6,7 @@ processes, network access, or outcome labels are involved.
 """
 from collections import deque
 from heapq import heappop, heappush
-from math import ceil, fsum
+from math import ceil, fsum, isfinite
 import networkx as nx
 
 MAX_PACKETS = 30000
@@ -44,16 +44,20 @@ def prepare(document):
 
 
 def simulate(document, duration=1., buffer_packets=32, propagation_ms=1.):
+    if not isfinite(duration) or not 0<duration<=10 or not isinstance(buffer_packets,int) or not 0<=buffer_packets<=1024 or not isfinite(propagation_ms) or not 0<=propagation_ms<=1000:
+        raise ValueError('Invalid simulation duration, buffer or propagation setting.')
     graph,flows=prepare(document)
-    generated=sum(ceil(f.mbps*1e6/(8*f.packet_bytes)*duration) for f,_ in flows)
+    intervals=[8*f.packet_bytes/(f.mbps*1e6) for f,_ in flows]
+    counts=[ceil(duration/interval) for interval in intervals]
+    generated=sum(counts)
     if generated>MAX_PACKETS:
         raise ValueError(f"Experiment would generate {generated} packets; reduce duration or traffic (limit {MAX_PACKETS}).")
     queues={edge:deque() for edge in graph.edges}
     events=[]; serial=0
     records=[]
     for i,(f,paths) in enumerate(flows):
-        interval=8*f.packet_bytes/(f.mbps*1e6)
-        count=ceil(duration/interval)
+        interval=intervals[i]
+        count=counts[i]
         records.append({"source":f.source,"target":f.target,"generated":count,"delivered":0,"dropped":0,"delays":[]})
         for j in range(count):
             if not paths:
@@ -86,12 +90,14 @@ def simulate(document, duration=1., buffer_packets=32, propagation_ms=1.):
         q.append(finish)
         heappush(events,(finish+propagation_ms/1000,serial,i,path,hop+1,start))
         serial+=1
-    for r in records:
+    for i,r in enumerate(records):
         delays=r.pop("delays")
         mean=fsum(delays)/len(delays) if delays else None
         r["delay_ms"]=mean
         r["delay_variance_ms2"]=fsum((v-mean)**2 for v in delays)/len(delays) if delays else None
         r["drop_fraction"]=r["dropped"]/r["generated"] if r["generated"] else None
+        # Delivered bits from the generated cohort, normalized by its injection window.
+        r["delivered_cohort_mbps"]=r["delivered"]*flows[i][0].packet_bytes*8/(duration*1e6)
         if r["generated"]!=r["delivered"]+r["dropped"]:
             raise RuntimeError("Packet conservation failed.")
     return records
