@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { api } from './api';
-import type { StudioDocument, Snapshot } from './studioTypes';
+import type { StudioDocument } from './studioTypes';
+import type { StarterSelection } from './Playground';
 import { DeviceGlyph } from './NetworkLayout';
 
 type Edge=[number,number,number?,number?];
@@ -18,8 +17,6 @@ const specs:Spec[]=[
 export function starterDocument(s:Spec):StudioDocument{
  return {format:'impacttwin.network.v1',nodes:s.points.map(([x,y],i)=>({id:'r'+(i+1),name:'R'+(i+1),kind:'router',x:x*2,y:y*2})),links:s.edges.map(([a,b,cost=10,capacity=20],i)=>({id:'l'+(i+1),source:'r'+(a+1),target:'r'+(b+1),source_port:'eth'+i,target_port:'eth'+i,cost,reverse_cost:cost,capacity_mbps:capacity,reverse_capacity_mbps:capacity,source_ip:null,target_ip:null})),demands:s.demands.map(([a,b,mbps])=>({source:'r'+(a+1),target:'r'+(b+1),mbps,packet_bytes:1200,protocol:'UDP'}))};
 }
-export default function StarterNetworks({onProject}:{onProject:(id:string)=>void}){
- const [busy,setBusy]=useState(''),[error,setError]=useState('');
- async function open(s:Spec){setBusy(s.name);setError('');try{const p=await api<Snapshot>('/api/studio/projects',{method:'POST',body:JSON.stringify({name:s.name,description:'Designed teaching network · '+s.lesson,document:starterDocument(s)})});onProject(p.id)}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy('')}}
- return <section className="sr-page starter-collection"><p>Small designed networks with actual editable links, costs, capacity in Mb/s and traffic demands. Open a copy in Network Designer, select a source and destination and use Compare route before and after editing. These examples are not GNNet simulator records; learned performance predictions are unavailable.</p>{error&&<p className="inline-error" role="alert">{error}</p>}<div className="sr-topologies">{specs.map(s=><button key={s.name} className="sr-topology" disabled={!!busy} onClick={()=>void open(s)}><div className="sr-topology-title"><strong>{s.name}</strong><span>{s.points.length} routers</span></div><svg viewBox="0 0 360 200" width="100%" role="img" aria-label={s.name+' topology'} style={{background:'#f0f3e9'}}>{s.edges.map(([a,b],i)=><line key={i} x1={s.points[a][0]} y1={s.points[a][1]} x2={s.points[b][0]} y2={s.points[b][1]} stroke="#799780" strokeWidth="2"/>)}{s.points.map(([x,y],i)=><g key={i} transform={'translate('+x+' '+y+')'}><g transform="translate(-19 -15)"><DeviceGlyph size={38}/></g><text y="28" textAnchor="middle" fontSize="12" fill="#183A34" fontWeight="600">R{i+1}</text></g>)}</svg><div className="sr-topology-info"><span>{s.lesson}</span><b>{busy===s.name?'Creating project…':'Open practice network →'}</b></div></button>)}</div></section>
+export default function StarterNetworks({onStarter}:{onStarter:(starter:StarterSelection)=>void}){
+ return <section className="sr-page starter-collection"><p>Choose a small network and experiment with routing, traffic, capacity and failures in the interactive Playground. No project setup required.</p><div className="sr-topologies">{specs.map(s=><button key={s.name} className="sr-topology" onClick={()=>onStarter({name:s.name,lesson:s.lesson,document:starterDocument(s)})}><div className="sr-topology-title"><strong>{s.name}</strong><span>{s.points.length} routers</span></div><svg viewBox="0 0 360 200" width="100%" role="img" aria-label={s.name+' topology'} style={{background:'#f0f3e9'}}>{s.edges.map(([a,b],i)=><line key={i} x1={s.points[a][0]} y1={s.points[a][1]} x2={s.points[b][0]} y2={s.points[b][1]} stroke="#799780" strokeWidth="2"/>)}{s.points.map(([x,y],i)=><g key={i} transform={'translate('+x+' '+y+')'}><g transform="translate(-19 -15)"><DeviceGlyph size={38}/></g><text y="28" textAnchor="middle" fontSize="12" fill="#183A34" fontWeight="600">R{i+1}</text></g>)}</svg><div className="sr-topology-info"><span>{s.lesson}</span><b>Open playground →</b></div></button>)}</div></section>
 }
