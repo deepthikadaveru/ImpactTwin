@@ -214,13 +214,21 @@ def official_test(args, freeze, plan_hash, runs, device):
     publish_atomic(temporary, path)
 
 
+DEFAULT_STRESS_MANIFEST = Path("docs/experiments/gnnet-constrained/development.json.gz")
+
+
+def verify_stress_manifest(freeze, path):
+    if freeze.get("stress_manifest_sha256") != file_sha(path):
+        raise ValueError("The official validation stress manifest must match the approved freeze.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
     parser.add_argument("--run", required=True, type=Path)
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--stress-manifest", type=Path,
-                        default=Path("docs/experiments/gnnet-constrained/development.json.gz"))
+                        default=DEFAULT_STRESS_MANIFEST)
     parser.add_argument("--wait-supervisor", type=int, help="Wait for an already launched Windows supervisor")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--skip-demo", action="store_true")
@@ -255,6 +263,7 @@ def main():
         if args.test_manifest:
             official_test(args, freeze, digest, runs, device)
             return
+        verify_stress_manifest(freeze, args.stress_manifest)
         if args.verify_only:
             print("Independent development authorization verified. No archives opened.")
             return

@@ -5,8 +5,9 @@ All rates are Mbps, packet sizes bytes, times seconds internally. No external
 processes, network access, or outcome labels are involved.
 """
 from collections import deque
+from fractions import Fraction
 from heapq import heappop, heappush
-from math import ceil, fsum, isfinite
+from math import ceil, fsum, isfinite, ulp
 import networkx as nx
 
 MAX_PACKETS = 30000
@@ -21,7 +22,7 @@ def prepare(document):
                              (link.target,link.source,link.reverse_cost,link.reverse_capacity_mbps)):
             if cost is None:
                 continue
-            if cap is None:
+            if cap is None or not isfinite(cap) or cap <= 0:
                 raise ValueError("Set a capacity for every active link direction.")
             graph.add_edge(a,b,cost=cost,capacity=cap)
     flows = []
@@ -48,7 +49,10 @@ def simulate(document, duration=1., buffer_packets=32, propagation_ms=1.):
         raise ValueError('Invalid simulation duration, buffer or propagation setting.')
     graph,flows=prepare(document)
     intervals=[8*f.packet_bytes/(f.mbps*1e6) for f,_ in flows]
-    counts=[ceil(duration/interval) for interval in intervals]
+    # Count starts in [0, duration) using the configured decimal values.
+    # Floating division can round an exact integer upward and add a boundary packet.
+    window = Fraction(str(duration))
+    counts = [ceil(window * Fraction(str(f.mbps)) * 1_000_000 / (8 * f.packet_bytes)) for f, _ in flows]
     generated=sum(counts)
     if generated>MAX_PACKETS:
         raise ValueError(f"Experiment would generate {generated} packets; reduce duration or traffic (limit {MAX_PACKETS}).")
@@ -80,7 +84,7 @@ def simulate(document, duration=1., buffer_packets=32, propagation_ms=1.):
             continue
         edge=path[hop],path[hop+1]
         q=queues[edge]
-        while q and q[0]<=now:
+        while q and q[0] - now <= 4 * ulp(max(q[0], now)):
             q.popleft()
         # buffer counts waiting packets, in addition to one in service.
         if len(q)>=buffer_packets+1:

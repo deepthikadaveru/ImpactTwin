@@ -1,3 +1,4 @@
+import { openDesigner, openWorkflow } from './navigation';
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome' });
@@ -6,7 +7,7 @@ const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 test('a first visit leads from baseline through a cost proposal to matched evidence', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('button', { name: 'Open lab example' }).click();
   await page.getByRole('button', { name: 'Open verified lab planner' }).click();
   await expect(page.getByRole('heading', { name: 'Plan a network change' })).toBeVisible();
@@ -27,7 +28,7 @@ test('a first visit leads from baseline through a cost proposal to matched evide
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath('plan-reviewed-desktop.png'), fullPage: true });
   await page.getByRole('button', { name: 'Open matching lab trial' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Lab evidence' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Digital Twin' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Trial' }).locator('option:checked')).toContainText('Raise R1 eth1 cost');
   await page.getByRole('button', { name: 'Return to plan' }).click();
   await expect(impact).toBeVisible();
@@ -36,7 +37,7 @@ test('a first visit leads from baseline through a cost proposal to matched evide
 test('a bridge failure shows outage and a retaining-link alternative on mobile', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(app);
-  await page.getByRole('button', { name: 'Plan a change' }).click();
+  await openWorkflow(page, 'What-If Analysis');
   await page.getByLabel('Change type').selectOption('failure');
   await page.getByLabel('Physical link').selectOption('r4-r5');
   await page.getByRole('button', { name: 'Review impact', exact: true }).click();
@@ -51,7 +52,7 @@ test('a bridge failure shows outage and a retaining-link alternative on mobile',
 
 test('bandwidth compares declared demand and clears results after editing', async ({ page }) => {
   await page.goto(app);
-  await page.getByRole('button', { name: 'Plan a change' }).click();
+  await openWorkflow(page, 'What-If Analysis');
   await page.getByLabel('Change type').selectOption('bandwidth');
   await page.getByRole('button', { name: 'Review impact', exact: true }).click();
   await expect(page.getByText(/Declared demand is 400% of the cap/)).toBeVisible();
@@ -66,17 +67,15 @@ test('bandwidth compares declared demand and clears results after editing', asyn
 
 test('research details stay behind disclosure and the active plan stays available', async ({ page }) => {
   await page.goto(app);
-  await page.getByRole('button', { name: 'Plan a change' }).click();
+  await openWorkflow(page, 'What-If Analysis');
   await page.getByLabel('Proposed OSPF cost').fill('35');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await nav.getByRole('button', { name: 'Research & audit' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Research & audit' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Matched GNNet campaign' })).toContainText('Seed 20261212');
-  await expect(page.getByRole('columnheader', { name: 'Checkpoint architecture' })).not.toBeVisible();
-  await page.getByText('Candidate architectures and validation statistics', { exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: 'Checkpoint architecture' })).toBeVisible();
-  await page.getByText('Checkpoint progress', { exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: 'Distinct paths' })).toBeVisible();
-  await nav.getByRole('button', { name: 'Plan a change' }).click();
+  await nav.getByRole('button', { name: 'About' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Understand networks/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Matched GNNet campaign' })).toHaveCount(0);
+  await page.getByText('Local checkpoint progress', { exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Matched GNNet campaign' });
+  await expect(progress).toContainText('Seed 20261212');
+  await openWorkflow(page, 'What-If Analysis');
   await expect(page.getByLabel('Proposed OSPF cost')).toHaveValue('35');
 });

@@ -1,7 +1,6 @@
 import { calculatePractice, type Practice } from './practiceEngine';
 export type ImpactResult=ReturnType<typeof calculatePractice>;
 const pair=(s:string,t:string)=>JSON.stringify([s,t]);
-const routesKey=(r:ReturnType<ImpactResult['paths']>)=>r.map(p=>p.nodes.join('/')).sort().join('|');
 export function compareImpact(baseline:Practice,proposal:Practice,before:ImpactResult,after:ImpactResult){
  const keys=new Map<string,{source:string;target:string}>();
  for(const f of [...baseline.document.demands,...proposal.document.demands])keys.set(pair(f.source,f.target),f);
@@ -9,7 +8,8 @@ export function compareImpact(baseline:Practice,proposal:Practice,before:ImpactR
   const old=before.flows.find(f=>f.source===source&&f.target===target),next=after.flows.find(f=>f.source===source&&f.target===target);
   const oldRoutes=old?.routes??[],newRoutes=next?.routes??[];
   const oldRate=old?.mbps??0,newRate=next?.mbps??0;
-  return {source,target,oldRate,newRate,oldRoutes,newRoutes,rerouted:oldRate>0&&newRate>0&&oldRoutes.length>0&&newRoutes.length>0&&routesKey(oldRoutes)!==routesKey(newRoutes),disconnected:oldRate>0&&newRate>0&&oldRoutes.length>0&&!newRoutes.length,restored:oldRate>0&&newRate>0&&!oldRoutes.length&&newRoutes.length,changed:oldRate!==newRate||routesKey(oldRoutes)!==routesKey(newRoutes)||oldRoutes[0]?.cost!==newRoutes[0]?.cost};
+  const routesChanged = old?.routeFingerprint !== next?.routeFingerprint;
+  return {source,target,oldRate,newRate,oldRoutes,newRoutes,oldCount:old?.routeCount??0n,newCount:next?.routeCount??0n,rerouted:oldRate>0&&newRate>0&&oldRoutes.length>0&&newRoutes.length>0&&routesChanged,disconnected:oldRate>0&&newRate>0&&oldRoutes.length>0&&!newRoutes.length,restored:oldRate>0&&newRate>0&&!oldRoutes.length&&newRoutes.length,changed:oldRate!==newRate||routesChanged||oldRoutes[0]?.cost!==newRoutes[0]?.cost};
  });
  const arcKeys=new Set([...before.links,...after.links].map(a=>a.id));
  const directions=[...arcKeys].map(id=>{const old=before.links.find(a=>a.id===id),next=after.links.find(a=>a.id===id);return {id,from:(next??old)!.from,to:(next??old)!.to,old,next}}).filter(a=>!a.old||!a.next||a.old.cost!==a.next.cost||a.old.cap!==a.next.cap||Math.abs(a.old.demand-a.next.demand)>1e-8);

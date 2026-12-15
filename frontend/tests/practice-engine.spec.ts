@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { calculatePractice, editLink, arcKey, tick, emptyQueue, type Practice } from '../src/practiceEngine';
+import { calculatePractice, editLink, arcKey, tick, emptyQueue, MAX_DISPLAYED_ROUTES, type Practice } from '../src/practiceEngine';
 import type { StudioDocument } from '../src/studioTypes';
 
 const doc:StudioDocument={format:'impacttwin.network.v1',nodes:[1,2,3,4].map(i=>({id:'r'+i,name:'R'+i,kind:'router',x:i*100,y:0})),links:[[1,2,10,10],[2,4,10,10],[1,3,15,10],[3,4,20,10]].map(([a,b,cost,capacity],i)=>({id:'l'+(i+1),source:'r'+a,target:'r'+b,source_port:'eth'+i,target_port:'eth'+i,cost,reverse_cost:cost,capacity_mbps:capacity,reverse_capacity_mbps:capacity,source_ip:null,target_ip:null})),demands:[{source:'r1',target:'r4',mbps:6,packet_bytes:1200,protocol:'UDP'}]};
@@ -40,4 +40,21 @@ test('queue conserves packets across steps',()=>{
  let q=emptyQueue;
  for(let i=0;i<12;i++){q=tick(q,7,4,8);expect(q.offered).toBe(q.delivered+q.waiting+q.dropped)}
  expect(q.waiting).toBe(8);expect(q.dropped).toBe(28);
+});
+
+test('bounds dense ECMP previews while accounting for all equal-cost paths', () => {
+ const layers = [['source'], ...Array.from({length: 18}, (_, i) => [`left${i}`, `right${i}`]), ['target']];
+ const nodes = layers.flat().map(id => ({id, name: id, kind: 'router' as const, x: 0, y: 0}));
+ const links = layers.slice(1).flatMap((layer, i) => layers[i].flatMap(source => layer.map(target => ({
+  ...doc.links[0], id: `${source}-${target}`, source, target, cost: 1, reverse_cost: null,
+  reverse_capacity_mbps: null, capacity_mbps: 10,
+ }))));
+ const result = calculatePractice(state({...doc, nodes, links,
+  demands: [{...doc.demands[0], source: 'source', target: 'target', mbps: 8}]}));
+ const route = result.route('source', 'target');
+ expect(route.count).toBe(2n ** 18n);
+ expect(route.paths).toHaveLength(MAX_DISPLAYED_ROUTES);
+ expect(result.links.find(link => link.id === 'source-left0:f')?.demand).toBe(4);
+ expect(result.links.find(link => link.id === 'left0-right1:f')?.demand).toBe(2);
+ expect(result.links.find(link => link.id === 'left17-target:f')?.demand).toBe(4);
 });

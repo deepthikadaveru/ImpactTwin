@@ -1,3 +1,4 @@
+import { openDesigner, openWorkflow } from './navigation';
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome', launchOptions: { args: ['--renderer-process-limit=1'] } });
@@ -6,7 +7,7 @@ const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
 test('opens actual GNNet configuration, reviews an explicit route and preserves a project copy', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   const library = page.getByRole('region', { name: 'GNNet examples' });
   await expect(library.getByRole('img', { name: 'Topology from the GNNet configuration' })).toHaveCount(4);
   await page.screenshot({ path: info.outputPath('gnnet-library-desktop.png'), fullPage: true });
@@ -27,7 +28,7 @@ test('opens actual GNNet configuration, reviews an explicit route and preserves 
   await page.getByRole('button', { name: 'Copy to my projects' }).click();
   await expect(page.getByRole('heading', { name: /Find a bottleneck copy/ })).toBeVisible();
   await page.reload();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('region', { name: 'Recently opened projects' }).getByRole('button', { name: /Find a bottleneck copy/ }).click();
   await expect(page.getByRole('region', { name: 'Configured network summary' })).toContainText('600 active flows');
   await page.getByRole('button', { name: 'Inspect peak load' }).click();
@@ -41,7 +42,7 @@ test('opens actual GNNet configuration, reviews an explicit route and preserves 
 test('returns real provisional checkpoint estimates for a supported change', async ({ page }, info) => {
   test.skip(process.env.IMPACTTWIN_VERIFY_LOCAL_MODELS !== '1', 'Requires local checkpoint files and RAM headroom');
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('button', { name: /Open 25-node · Explore a route/ }).click();
   await page.getByRole('button', { name: 'Inspect peak load' }).click();
   await page.getByLabel('Proposed capacity (GNNet units)').fill('27500');
@@ -76,7 +77,7 @@ test('returns real provisional checkpoint estimates for a supported change', asy
 test('keeps the catalogue and 50-node workspace usable on a narrow screen', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByLabel('Network size').selectOption('50');
   await page.getByRole('button', { name: /Inspect a larger network/ }).click();
   await expect(page.getByRole('region', { name: 'Configured network summary' })).toContainText('2,450 active flows');
@@ -93,7 +94,7 @@ test('plays the archived route and keeps the selected network and proposal acros
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('region', { name: 'GNNet examples' }).getByRole('button', { name: /Find a bottleneck/ }).click();
   const flow = page.getByRole('region', { name: 'Archived flow route' });
   await flow.getByRole('button', { name: 'Pick source on graph' }).click();
@@ -117,7 +118,7 @@ test('plays the archived route and keeps the selected network and proposal acros
   await expect(flow.getByText(/directed link with the smallest/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('guided-archived-journey.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Plan a change', exact: true }).click();
+  await openWorkflow(page, 'What-If Analysis');
   const inspector = page.getByRole('region', { name: 'Component inspector' });
   await expect(inspector).toBeFocused();
   await inspector.getByRole('button', { name: 'Inspect peak load' }).click();
@@ -157,7 +158,7 @@ test('plays the archived route and keeps the selected network and proposal acros
   await expect(inspector.getByLabel('Proposed capacity (GNNet units)')).toHaveValue(String(savedCapacity * 2));
   await expect(flow.getByLabel('Flow source')).toHaveValue('2');
   await page.reload();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('region', { name: 'GNNet examples' }).getByRole('button', { name: /Find a bottleneck/ }).click();
   await alternatives.getByText('Compare capacity alternatives', { exact: true }).click();
   await alternatives.getByRole('button', { name: 'Open Half capacity' }).click();

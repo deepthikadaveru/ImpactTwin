@@ -498,3 +498,18 @@ def paired_frr_bundle(payload: TwinExperiment):
         raise HTTPException(422, str(exc)) from exc
     return Response(bundle_zip(files), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="impacttwin-paired-frr.zip"'})
+
+
+class FrrReceiptReview(StudioModel):
+    baseline: TopologyDocument
+    proposed: TopologyDocument
+    receipt: dict
+
+
+@router.post("/tools/paired-frr-receipt")
+def paired_frr_receipt(payload: FrrReceiptReview):
+    from .paired_lab import review_receipt
+    try:
+        return review_receipt(payload.baseline, payload.proposed, payload.receipt)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

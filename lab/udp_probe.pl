@@ -12,9 +12,21 @@ my ($source, $receiver, $port) = ('10.0.12.1', '10.0.12.2', 45127);
 my ($size, $tx_window, $rx_window) = (1000, 2, 3);
 sub now { return clock_gettime(CLOCK_MONOTONIC); }
 
+sub use_paired_profile {
+    my ($src, $dst, $udp_port, $bytes, $duration) = @_;
+    die "Invalid paired UDP profile" unless defined($duration)
+        && $src =~ /^10\.255\.0\.[1-5]$/ && $dst =~ /^10\.255\.0\.[1-5]$/ && $src ne $dst
+        && $udp_port =~ /^\d+$/ && $udp_port >= 45130 && $udp_port <= 45137
+        && $bytes =~ /^\d+$/ && $bytes >= 64 && $bytes <= 1400
+        && $duration =~ /^\d+$/ && $duration >= 1 && $duration <= 10;
+    ($source, $receiver, $port, $size, $tx_window, $rx_window) =
+        ($src, $dst, $udp_port, $bytes, $duration, $duration + 1);
+}
+
 my ($mode, @args) = @ARGV;
 if ($mode eq 'receive') {
-    my ($token) = @args;
+    my ($token, @profile) = @args;
+    use_paired_profile(@profile) if @profile;
     my $sock = IO::Socket::INET->new(LocalAddr => $receiver, LocalPort => $port, Proto => 'udp')
         or die "Receiver bind: $!";
     $| = 1;
@@ -28,15 +40,17 @@ if ($mode eq 'receive') {
         my $peer = $sock->recv($payload, $size + 1);
         next unless defined($peer) && length($payload) == $size;
         my ($received_token, $sequence) = unpack('NN', $payload);
-        $unique{$sequence} = 1 if $received_token == $token;
+        $unique{$sequence} = 1 if $received_token == $token && $sequence < 400_000;
     }
     my $packets = scalar(keys %unique);
     my $elapsed = now() - $start;
     print encode_json({receiver_packets => $packets, receiver_payload_bytes => $packets * $size,
                        receiver_window_seconds => $elapsed, receiver_goodput_bps => $packets * $size * 8 / $elapsed}), "\n";
 } elsif ($mode eq 'send') {
-    my ($token, $bps) = @args;
-    die "Unsupported sender rate" unless $bps == 1_000_000 || $bps == 8_000_000;
+    my ($token, $bps, @profile) = @args;
+    use_paired_profile(@profile) if @profile;
+    die "Unsupported sender rate" unless $bps =~ /^[1-9]\d*$/ && $bps <= 20_000_000
+        && (@profile || $bps == 1_000_000 || $bps == 8_000_000);
     my $sock = IO::Socket::INET->new(LocalAddr => $source, PeerAddr => $receiver, PeerPort => $port, Proto => 'udp')
         or die "Sender bind: $!";
     my $period = $size * 8 / $bps;
@@ -52,15 +66,18 @@ if ($mode eq 'receive') {
     }
     print encode_json({sender_packets => $packets, sender_payload_bytes => $packets * $size,
                        sender_window_seconds => now() - $start}), "\n";
-} elsif ($mode eq 'run') {
-    my ($src_pid, $dst_pid, $bps) = @args;
+} elsif ($mode eq 'run' || $mode eq 'paired') {
+    my ($src_pid, $dst_pid, $bps, @profile) = @args;
+    if ($mode eq 'paired') { use_paired_profile(@profile); }
+    else { die "Unexpected probe options" if @profile; }
     die "Invalid namespace target" unless $src_pid =~ /^[1-9]\d*$/ && $dst_pid =~ /^[1-9]\d*$/ && $src_pid != $dst_pid;
-    die "Unsupported rate" unless $bps == 1_000_000 || $bps == 8_000_000;
+    die "Unsupported rate" unless $bps =~ /^[1-9]\d*$/ && $bps <= 20_000_000
+        && ($mode eq 'paired' || $bps == 1_000_000 || $bps == 8_000_000);
     my $token = int(rand(2**32));
-    open my $rx, '-|', '/usr/bin/nsenter', '-t', $dst_pid, '-n', '--', $^X, $0, 'receive', $token
+    open my $rx, '-|', '/usr/bin/nsenter', '-t', $dst_pid, '-n', '--', $^X, $0, 'receive', $token, @profile
         or die "Start receiver: $!";
     die "Receiver did not start" unless (<$rx> // '') eq "ready\n";
-    open my $tx, '-|', '/usr/bin/nsenter', '-t', $src_pid, '-n', '--', $^X, $0, 'send', $token, $bps
+    open my $tx, '-|', '/usr/bin/nsenter', '-t', $src_pid, '-n', '--', $^X, $0, 'send', $token, $bps, @profile
         or die "Start sender: $!";
     my $sent = <$tx>;
     close $tx or die "Sender failed";
