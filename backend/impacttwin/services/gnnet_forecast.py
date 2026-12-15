@@ -215,3 +215,115 @@ def _forecast(document, proposal, network):
                                 for flow in candidates if len(flow.route) - 1 > MAX_FITTED_HOPS], "outputs": results}
     return [metadata | {"targets": result["flows"][0]["targets"]}
             for (_, _, metadata), result in zip(models, results, strict=True)]
+
+
+def forecast_edits(document, edits):
+    """Paired configuration-only estimates on a permitted catalog baseline.
+
+    Preserve intact routes and repair disrupted routes by deterministic minimum
+    hops. Keep original node indices (disabled routers become isolated).
+    Intervention accuracy is unverified; never read outcome labels here.
+    """
+    import torch
+    from ..gnn.campaign import TARGETS, configuration_batch
+    from ..gnn.campaign_quality import decode, standardized
+
+    if not safe_headroom() or not INFERENCE.acquire(blocking=False):
+        raise InferenceUnavailable("GNNet inference requires 1.5 GiB available memory and an idle worker.")
+    try:
+        graph, routes, traffic = configured_graph(document)
+        n = len(graph)
+        if not 25 <= n <= 50 or set(graph) != set(range(n)):
+            raise ValueError("Unsupported node indexing or network size.")
+        proposed = graph.copy()
+        next_traffic = list(traffic)
+        def pair(key):
+            raw = json.loads(key)
+            if not isinstance(raw, list) or len(raw) != 2 or not all(isinstance(v, str) for v in raw):
+                raise ValueError("Invalid directed pair.")
+            a, b = map(int, raw)
+            if str(a) != raw[0] or str(b) != raw[1] or a not in graph or b not in graph or a == b:
+                raise ValueError("Invalid directed pair.")
+            return a, b
+        for key, capacity in edits.capacities.items():
+            edge = pair(key)
+            if not graph.has_edge(*edge):
+                raise ValueError("Capacity edits require an existing direction.")
+            proposed.edges[edge]["bandwidth"] = capacity
+        for key, rate in edits.rates.items():
+            a, b = pair(key)
+            if (a, b) not in routes or traffic[a*n+b][1] <= 0:
+                raise ValueError("Traffic edits require an archived flow with positive packet size.")
+            next_traffic[a*n+b] = (rate, traffic[a*n+b][1])
+        for key in edits.failed:
+            edge = pair(key)
+            if not graph.has_edge(*edge):
+                raise ValueError("Failure edits require an existing direction.")
+            proposed.remove_edges_from([edge])
+        offline = set()
+        for key in edits.routers:
+            node = int(key)
+            if node not in graph or str(node) != key:
+                raise ValueError("Unknown router.")
+            offline.add(node)
+        proposed.remove_edges_from([(a,b) for a,b in proposed.edges if a in offline or b in offline])
+        # Match browser repair: lexicographic neighbor order, BFS from each source.
+        trees = {}
+        next_routes = {}
+        blocked = []
+        for (a,b), route in routes.items():
+            if next_traffic[a*n+b][0] <= 0:
+                continue
+            if all(v not in offline for v in route) and all(proposed.has_edge(u,v) for u,v in zip(route,route[1:])):
+                next_routes[a,b] = route
+                continue
+            if a not in trees:
+                paths = {a:[a]}
+                queue = [a]
+                for u in queue:
+                    for v in sorted(proposed.successors(u), key=str):
+                        if v not in paths:
+                            paths[v] = paths[u]+[v]
+                            queue.append(v)
+                trees[a] = paths
+            if a not in offline and b not in offline and b in trees[a]:
+                next_routes[a,b] = trees[a][b]
+            else:
+                blocked.append({"source":str(a),"target":str(b),"offered_rate":next_traffic[a*n+b][0]})
+                next_traffic[a*n+b] = (0.,next_traffic[a*n+b][1])
+        states = [(graph,routes,traffic),(proposed,next_routes,next_traffic)]
+        shared = [_scenario_load(g,r,t) for g,r,t in states]
+        for capacity, load, _ in shared:
+            if not capacity or any(load[e]/cap > MAX_FITTED_LOAD for e,cap in capacity.items()):
+                raise ValueError("A configuration exceeds the fitted directed load envelope.")
+        active = [(a,b) for a,b in routes if traffic[a*n+b][0] > 0]
+        supported = [(a,b) for a,b in active if (a,b) in next_routes and next_traffic[a*n+b][0]>0
+                     and len(routes[a,b])-1<=MAX_FITTED_HOPS and len(next_routes[a,b])-1<=MAX_FITTED_HOPS]
+        if not supported:
+            raise ValueError("No common active reachable flow is within the six-hop envelope.")
+        models = configured_models()
+        results = [metadata | {"flows":[]} for _,_,metadata in models]
+        with torch.inference_mode():
+            for start in range(0,len(supported),BATCH_SIZE):
+                if not safe_headroom():
+                    raise InferenceUnavailable("Inference paused on available-memory safeguard.")
+                chunk = supported[start:start+BATCH_SIZE]
+                batches = [configuration_batch(g,r,sh,[(a,b,*t[a*n+b]) for a,b in chunk])
+                           for (g,r,t),sh in zip(states,shared,strict=True)]
+                for (model,calibration,_), result in zip(models,results,strict=True):
+                    before, after = [decode(model(standardized(x,calibration),edges),calibration) for x,edges in batches]
+                    if not (torch.isfinite(before).all() and torch.isfinite(after).all()):
+                        raise RuntimeError("Nonfinite research estimate.")
+                    for (a,b),old,new in zip(chunk,before.tolist(),after.tolist(),strict=True):
+                        result["flows"].append({"source":str(a),"target":str(b),"targets":{
+                            target:{"baseline":x,"proposed":y,"delta":y-x}
+                            for target,x,y in zip(TARGETS,old,new,strict=True)}})
+        return {"status":"provisional","uncertainty":"unqualified","intervention_accuracy":"unverified",
+                "routing_policy":"preserve intact routes; minimum-hop repair; lexicographic ties",
+                "active_flows":len(active),"proposed_active_flows":len(next_routes)+len(blocked),
+                "estimated_flows":len(supported),"blocked":blocked,
+                "abstentions":[{"source":str(a),"target":str(b),"reason":"not_common_active_reachable_within_six_hops"}
+                               for a,b in active if (a,b) not in supported],
+                "outputs":results}
+    finally:
+        INFERENCE.release()
