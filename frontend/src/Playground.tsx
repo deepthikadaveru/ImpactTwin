@@ -7,6 +7,7 @@ import { api } from './api';
 import './playground.css';
 import { compareImpact } from './practiceImpact';
 import ImpactReport from './ImpactReport';
+import PacketTwin from './PacketTwin';
 
 export type StarterSelection={name:string;lesson:string;document:StudioDocument};
 export type PracticeStage='understand'|'predict'|'experiment'|'verify';
@@ -28,7 +29,7 @@ type Result=ReturnType<typeof calculatePractice>;
 type Overlay='cost'|'load'|'capacity'|'traffic';
 function Diagram({p,result,source,target,selected,onLink,onRouter,overlay,animate=false,zoom=1,changedLinks=[]}:{p:Practice;result:Result;source:string;target:string;selected?:string;onLink?:(id:string)=>void;onRouter?:(id:string)=>void;overlay:Overlay;animate?:boolean;zoom?:number;changedLinks?:string[]}){
  const id=useId(),paths=result.paths(source,target),preferred=new Set(paths.flatMap(r=>r.links)),d=p.document;
- const positions=new Map(d.nodes.map(n=>[n.id,{x:n.x*.77+20,y:n.y*.77+30}]));
+ const xs=d.nodes.map(n=>n.x),ys=d.nodes.map(n=>n.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(1,Math.max(...xs)-left),h=Math.max(1,Math.max(...ys)-top),scale=Math.min(460/w,250/h);const positions=new Map(d.nodes.map(n=>[n.id,{x:70+(460-w*scale)/2+(n.x-left)*scale,y:55+(250-h*scale)/2+(n.y-top)*scale}]));
  const animation=paths[0]?.nodes.map((n,i)=>{const a=positions.get(n)!;return (i?'L':'M')+a.x+' '+a.y}).join(' ');
  return <svg className="pg-diagram" viewBox={String(300-300/zoom)+" "+String(195-195/zoom)+" "+String(600/zoom)+" "+String(390/zoom)} role="img" aria-label={paths.length?'Preferred paths from '+label(source)+' to '+label(target):'No available path'}>
  <defs><pattern id={id} width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="#9ab4a0"/></pattern></defs><rect width="600" height="390" fill={'url(#'+id+')'}/>
@@ -56,6 +57,9 @@ export default function Playground({starter,stage,onStage,onBack,onProject}:{sta
  const impact=useMemo(()=>compareImpact(baseline,p,before,result),[baseline,p,before,result]);
  const routes=result.paths(source,target),original=before.paths(source,target),link=d.links.find(l=>l.id===selected)??d.links[0],arc=link?result.links.find(a=>a.id===arcKey(link.id,false)):undefined,reverse=link?result.links.find(a=>a.id===arcKey(link.id,true)):undefined;
  const info=modes.find(m=>m.name===mode)!;
+ const liveDocument=useMemo(()=>({...p.document,nodes:p.document.nodes.filter(n=>!p.downRouters.includes(n.id)),links:p.document.links.filter(l=>!p.downLinks.includes(l.id)&&!p.downRouters.includes(l.source)&&!p.downRouters.includes(l.target)),demands:p.document.demands}),[p]);
+ // Keep disabled endpoints declared but isolated, so their traffic is counted as blocked in the twin.
+ const twinDocument=useMemo(()=>({...liveDocument,nodes:p.document.nodes}),[liveDocument,p.document.nodes]);
  const initialArc=link?before.links.find(a=>a.id===arcKey(link.id,false)):undefined;
  const totalDemand=d.demands.reduce((sum,f)=>sum+f.mbps,0),unreachableDemand=result.flows.filter(f=>!f.routes.length).reduce((sum,f)=>sum+f.mbps,0);
  const flow=d.demands.find(f=>f.source===source&&f.target===target);
@@ -93,7 +97,8 @@ export default function Playground({starter,stage,onStage,onBack,onProject}:{sta
 </div></aside></div>
  <ImpactReport baseline={baseline} proposal={p} impact={impact} before={before} result={result} source={source} target={target} selected={link?.id} queue={queue} queueMode={queueMode} arrivals={arrivals} service={service} buffer={buffer} onFocus={(s,t)=>{setSource(s);setTarget(t);setGuess(null);setRevealed(false)}} onLink={setSelected}/>
  <details className="pg-extra"><summary>Guided challenge</summary><section className="pg-challenge"><div><small>GUIDED CHALLENGE</small><h2>{before.peak>=.8?'Reduce peak load below 80%':'Change the route without losing connectivity'}</h2><p>{before.peak>=.8?'Try capacity and traffic controls. Keep all originally active flow pairs reachable and do not reduce their demand.':'Change a routing cost or connection. Keep all originally active flows reachable.'}</p></div><strong className="pg-challenge-state">{baseline.document.demands.filter(f=>f.mbps>0).every(f=>result.flows.some(g=>g.source===f.source&&g.target===f.target&&g.mbps>=f.mbps&&g.routes.length))&&(before.peak>=.8?result.peak<.8:routeChanged&&routes.length>0)?'Challenge achieved':'In progress'}</strong></section></details>
+ <PacketTwin baseline={baseline.document} proposed={twinDocument}/>
  {stage==='predict'||stage==='verify'?<section className="rv-panel"><h2>Predict and verify a routing change</h2><p>Make a prediction about the current proposal, then reveal the exact routing calculation. This is a calculation exercise, not independent measurement or GNN performance prediction.</p><div className="pg-actions">{(['same','different','unreachable'] as const).map(g=><button className="control" key={g} disabled={revealed} aria-pressed={guess===g} onClick={()=>setGuess(g)}>{g==='same'?'Same route set':g==='different'?'Different route set':'Unreachable'}</button>)}<button className="action" disabled={!guess||revealed||source===target} onClick={()=>setRevealed(true)}>Check prediction</button></div>{revealed&&<p>{guess===answer?'Your prediction matches the calculation.':'The calculated result differs from your prediction.'} {answer==='unreachable'?'No route remains.':answer==='same'?'Preferred route set unchanged.':'Preferred route set changed.'}</p>}<p>Delay and loss models are qualified for supported GNNet configurations only. Use the research collection for model inference and archived simulator outcomes.</p></section>:null}
- <footer className="pg-footer"><p>Exact configured routing and offered-load analysis · illustrative FIFO simulation · no measured delay or loss for starter networks.</p><button className="control" disabled={saving} onClick={()=>void save()}><Save size={15}/>{saving?'Saving…':'Save copy to advanced designer'}</button>{error&&<p role="alert" className="inline-error">{error}</p>}</footer>
+ <footer className="pg-footer"><p>Exact configured routing and offered-load analysis · illustrative FIFO simulation · synthetic packet simulation available above; no live-network measurements.</p><button className="control" disabled={saving} onClick={()=>void save()}><Save size={15}/>{saving?'Saving…':'Save copy to advanced designer'}</button>{error&&<p role="alert" className="inline-error">{error}</p>}</footer>
  </article>
 }
