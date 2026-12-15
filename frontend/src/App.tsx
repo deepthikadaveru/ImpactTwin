@@ -26,6 +26,7 @@ export default function App(){
  const practicePages:Record<PracticeStage,Page>={understand:'Network Analyzer',predict:'Performance Prediction',experiment:'What-If Analysis',verify:'Digital Twin'};
  const practiceStage:PracticeStage=page==='Performance Prediction'?'predict':page==='What-If Analysis'?'experiment':page==='Digital Twin'?'verify':'understand';
  const inPractice=!!starter&&steps.includes(page)&&page!=='Dataset Explorer';
+ const studioPage=steps.includes(page)||page==='Network Designer';
  const [evidence,setEvidence]=useState<Evidence|null>(null),[evidenceError,setEvidenceError]=useState(false),[topology,setTopology]=useState<Topology|null>(null);
  const [trial,setTrial]=useState<string>(),[gnnetSelected,setGnnetSelected]=useState(false),[planRequest,setPlanRequest]=useState(0);
  const [entry,setEntry]=useState<{action:'atlas'|'import'|'build'|'project';serial:number;id?:string}>();
@@ -37,12 +38,13 @@ export default function App(){
  function openProject(id:string){setStarter(undefined);setCatalog(undefined);setEntry(e=>({action:'project',id,serial:(e?.serial??0)+1}));navigate('Network Designer')}
  function enter(destination:'learn'|'atlas'|'import'|'build'){if(destination==='learn'){navigate('Academy');return}if(destination==='atlas'){navigate('Dataset Explorer');return}setStarter(undefined);setCatalog(undefined);setEntry(e=>({action:destination,serial:(e?.serial??0)+1}));navigate('Network Designer')}
  function go(p:Page){if(p==='What-If Analysis'&&gnnetSelected&&!catalog&&!starter){setPlanRequest(r=>r+1);navigate('Network Designer')}else navigate(p)}
- return <div className="administrator immersive-app rv-shell rv-horizontal">
+ return <div className={'administrator immersive-app rv-shell rv-horizontal'+(studioPage?' rv-studio-shell':'')+(inPractice?' rv-practice-shell':'')}>
  <header className="rv-masthead"><button className="rv-brand" onClick={()=>navigate('Home')}><Network size={24}/>ImpactTwin</button>
  <nav aria-label="Main navigation" className="rv-editions"><button aria-current={page==='Academy'?'page':undefined} onClick={()=>navigate('Academy')}>Learn</button><button aria-current={steps.includes(page)||page==='Network Designer'?'page':undefined} onClick={()=>navigate('Dataset Explorer')}>Studio</button><button aria-current={page==='About'?'page':undefined} onClick={()=>navigate('About')}>About</button></nav>
  <label className="rv-library"><span>Your work</span><select aria-label="Your work" value={['My Projects','Experiment History','Network Designer'].includes(page)?page:''} onChange={e=>{if(e.target.value)navigate(e.target.value as Page)}}><option value="">Library ▾</option><option>My Projects</option><option>Experiment History</option><option>Network Designer</option></select></label></header>
- <main className={'rv-content'+(page==='Academy'?' ac-page':'')}>
- {(steps.includes(page)||page==='Network Designer')&&<><div className="rv-context"><span className="rv-context-label">WORKING NETWORK</span><strong>{starter?starter.name+' · Practice network':catalog?'GNNet · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'Choose a network from the collection'}</strong>{(catalog||starter)&&<button className="rv-text-link" onClick={()=>{setStarter(undefined);setCatalog(undefined);navigate('Dataset Explorer')}}>Clear selection</button>}</div><nav className="rv-journey" aria-label="Network workflow">{steps.map((p,i)=><button key={p} aria-current={page===p?'step':undefined} onClick={()=>go(p)}><span className="rv-step-num">0{i+1}</span><span>{stepNames[i]}</span><small>{starter&&p==='Digital Twin'?'Check calculation':p}</small></button>)}</nav></>}
+ <main className={'rv-content'+(page==='Academy'?' ac-page':'')+(studioPage?' rv-studio-content':'')}>
+ {studioPage&&<aside className="rv-workflow-sidebar"><div className="rv-context"><span className="rv-context-label">WORKING NETWORK</span><strong>{starter?starter.name+' · Practice network':catalog?'GNNet · '+catalog.document.nodes.length+' routers':snapshot?snapshot.name+' · Revision '+snapshot.loaded_revision:'Choose a network from the collection'}</strong>{(catalog||starter)&&<button className="rv-text-link" onClick={()=>{setStarter(undefined);setCatalog(undefined);navigate('Dataset Explorer')}}>Clear selection</button>}</div><nav className="rv-journey" aria-label="Network workflow">{steps.map((p,i)=><button key={p} aria-current={page===p?'step':undefined} onClick={()=>go(p)}><span className="rv-step-num">0{i+1}</span><span>{stepNames[i]}</span><small>{starter&&p==='Digital Twin'?'Check calculation':p}</small></button>)}</nav></aside>}
+ <div className={studioPage?'rv-stage-content':undefined}>
  {error&&<p role="alert" className="inline-error">{error}</p>}
  {page==='Home'&&<><section className="rv-heading"><small>NETWORK CHANGE IMPACT PREDICTION</small><h1>Know what happens before you make a change.</h1></section><Discovery open={enter}/></>}
  <div hidden={page!=='Academy'}><AcademyReview explore={()=>enter('atlas')}/></div>
@@ -56,5 +58,5 @@ export default function App(){
  {page==='My Projects'&&<section className="rv-panel"><h1>My Projects</h1>{projects.filter(p=>!p.archived).map(p=><button className="rv-scenario" key={p.id} onClick={()=>openProject(p.id)}><span>{p.name}<small>Revision {p.revision}</small></span></button>)}<button className="action" onClick={()=>enter('build')}>Create network</button></section>}
  {page==='Experiment History'&&<section className="rv-panel"><h1>Experiment History</h1><p>Persisted Dataset Explorer runs. Full record display for review; structured history navigation is pending.</p><pre>{runs===undefined?'Loading records…':JSON.stringify(runs,null,2)}</pre></section>}
  {page==='About'&&<ResearchReview/>}
- </main></div>
+ </div></main></div>
 }
