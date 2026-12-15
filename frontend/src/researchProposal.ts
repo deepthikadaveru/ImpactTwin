@@ -9,9 +9,26 @@ export function researchProposal(d:GnnetDocument,e:ResearchEdits){
  const active=document.flows.filter(f=>f.offered_rate>0);
  const interrupted=active.filter(f=>f.route.some(n=>routers.has(n))||f.route.slice(1).some((n,i)=>unavailable(f.route[i],n)));
  const adj=new Map<string,string[]>();for(const l of document.links){if(!unavailable(l.source,l.target))adj.set(l.source,[...(adj.get(l.source)??[]),l.target]);if(l.reverse&&!unavailable(l.target,l.source))adj.set(l.target,[...(adj.get(l.target)??[]),l.source])}
- const reachable=new Map<string,Set<string>>();
- function canReach(s:string,t:string){if(routers.has(s)||routers.has(t))return false;if(!reachable.has(s)){const seen=new Set([s]),q=[s];for(let i=0;i<q.length;i++)for(const n of adj.get(q[i])??[])if(!seen.has(n)){seen.add(n);q.push(n)}reachable.set(s,seen)}return reachable.get(s)!.has(t)}
- const alternatives=interrupted.filter(f=>canReach(f.route[0],f.route.at(-1)!)).length;
- // With failures, keep archived route demand as a reference only. Never silently redistribute.
- return {document,active,interrupted,alternatives,blocked:interrupted.length-alternatives,failedDirections:document.links.flatMap(l=>[directionKey(l.source,l.target),...(l.reverse?[directionKey(l.target,l.source)]:[])]).filter(k=>{const [s,t]=JSON.parse(k) as [string,string];return unavailable(s,t)}),hasFailure:e.failed.length>0||e.routers.length>0};
+ // Explicit hypothetical policy: retain intact archived paths, repair broken paths by minimum hop count.
+ // Lexicographic neighbor order breaks ties reproducibly. Not the dataset's routing protocol.
+ for(const neighbors of adj.values())neighbors.sort((a,b)=>a<b?-1:a>b?1:0);
+ const trees=new Map<string,Map<string,string|null>>();
+ function repair(source:string,target:string):string[]|null{
+  if(routers.has(source)||routers.has(target))return null;
+  let parent=trees.get(source);
+  if(!parent){parent=new Map([[source,null]]);const q=[source];for(let i=0;i<q.length;i++)for(const n of adj.get(q[i])??[])if(!parent.has(n)){parent.set(n,q[i]);q.push(n)}trees.set(source,parent)}
+  if(!parent.has(target))return null;
+  const route:string[]=[];let n:string|null=target;while(n!==null){route.push(n);n=parent.get(n)??null}return route.reverse();
+ }
+ const interruptedSet=new Set(interrupted);
+ const flowResults=document.flows.map(f=>{
+  const broken=f.route.some(n=>routers.has(n))||f.route.slice(1).some((n,i)=>unavailable(f.route[i],n));
+  const route=f.offered_rate>0&&broken?repair(f.route[0],f.route.at(-1)!):broken?null:f.route;
+  return {flow:f,route,status:f.offered_rate<=0?'Inactive' as const:!route?'Unreachable' as const:interruptedSet.has(f)?'Rerouted' as const:'Unchanged' as const};
+ });
+ const rerouted=flowResults.filter(f=>f.status==='Rerouted'),unreachable=flowResults.filter(f=>f.status==='Unreachable');
+ const alternatives=rerouted.length;
+ const failedDirections=document.links.flatMap(l=>[directionKey(l.source,l.target),...(l.reverse?[directionKey(l.target,l.source)]:[])]).filter(k=>{const [s,t]=JSON.parse(k) as [string,string];return unavailable(s,t)});
+ const routedDocument:GnnetDocument={...document,flows:flowResults.flatMap(f=>f.route&&f.flow.offered_rate>0?[{...f.flow,route:f.route}]:[])};
+ return {document,routedDocument,flowResults,active,interrupted,rerouted,unreachable,alternatives,blocked:unreachable.length,blockedRate:unreachable.reduce((sum,f)=>sum+f.flow.offered_rate,0),failedDirections,hasFailure:e.failed.length>0||e.routers.length>0,routingPolicy:'Preserve intact archived routes; repair broken routes with minimum-hop paths (lexicographic tie-break).'};
 }
