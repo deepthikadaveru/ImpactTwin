@@ -167,3 +167,30 @@
  .pg-diagram{height:clamp(165px,calc(100dvh - 465px),370px)}
 }
 @media(max-width:680px){.pg-summary small{font-size:12px}.pg-summary strong{font-size:20px}.pg-canvas-tools{justify-content:flex-start}.pg-canvas-head{flex-wrap:wrap}}
+
+/* One live impact narrative, independent of editing mode. */
+.pg-unified-impact{border-top:1px solid #c4d0c1;background:#fcfbf6;min-width:0;padding:14px 16px;color:#183a34}
+.pg-unified-impact header small{font-size:11px;font-weight:700;letter-spacing:1px;color:#486459}
+.pg-unified-impact header h3{font-size:22px;margin:4px 0}
+.pg-unified-impact p{font-size:14px;line-height:1.5;margin:5px 0;color:#365e49}
+.pg-impact-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid #c4d0c1;margin:12px 0;background:#e6eee1}
+.pg-impact-strip>div{padding:10px;border-right:1px solid #c4d0c1;min-width:0}
+.pg-impact-strip>div:last-child{border:0}
+.pg-impact-strip small{display:block;font-size:12px;font-weight:600;min-height:2.6em}
+.pg-impact-strip span{display:block;font-size:13px;color:#486459;margin-top:4px}
+.pg-impact-strip strong{display:block;font-size:23px;line-height:1.2;overflow-wrap:anywhere}
+.pg-impact-stories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.pg-impact-stories article{border-bottom:1px solid #c4d0c1;padding-bottom:8px}
+.pg-unified-impact h4{font-size:15px;margin:0 0 5px}
+.pg-impact-detail{padding:10px 0;border-bottom:1px solid #c4d0c1}
+.pg-impact-detail summary{font-size:14px;font-weight:650;cursor:pointer}
+.pg-impact-table{overflow:auto;margin-top:10px}
+.pg-impact-table table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}
+.pg-impact-table :is(th,td){padding:8px;border-bottom:1px solid #d6ded1}
+.pg-impact-table thead{background:#e6eee1}
+.pg-impact-flow{padding:8px 0;border-bottom:1px solid #d6ded1}
+.pg-impact-flow span{margin-left:12px;font-size:13px}
+.pg-queue-impact{background:#e6eee1;padding:12px;margin-top:10px}
+.pg-unified-impact .pg-impact-foot{font-size:12px;color:#486459;margin-top:10px}
+@media(max-width:1100px){.pg-impact-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-impact-strip small{min-height:0}.pg-impact-strip strong{font-size:20px}}
+@media(max-width:680px){.pg-impact-stories{grid-template-columns:1fr}}
