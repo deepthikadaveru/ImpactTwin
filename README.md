@@ -4,14 +4,13 @@
 
 ImpactTwin combines an isolated network digital-twin workflow, experiment/data provenance, and a graph-learning pipeline to study how proposed network changes affect performance. The frontend is styled for a clean light-mode UI and documentation screenshots.
 
-## What is implemented in this revision
+## Current development workflow
 
-- React + TypeScript + Vite dashboard; light theme tuned for screenshots and reports.
-- FastAPI backend and SQLAlchemy persistence from the previous package.
-- Four distinct native-PyTorch graph regressors: GraphSAGE, ChebNet, ResGatedGCN and GraphTransformer.
-- Shared JSONL graph-data contract, topology-grouped train/test split, training-only feature scaling, early stopping, checkpoints, and MAE/RMSE/R² output.
-- Public dataset source notes and a PowerShell downloader for the GNNet 2021 benchmark.
-- Tests for model forward/backward paths, isolated nodes and existing API/data utilities.
+Use Network Studio to create or import a network, or open a permitted GNNet scenario from the collection. Review the configured route and offered load, build a proposal, and compare the two configurations. The four PyTorch checkpoints provide provisional GNNet estimates. Custom-network transfer remains exploratory.
+
+The packet twin simulates bounded UDP workloads. On the dedicated lab host, an operator can run a paired FRRouting bundle and import the resulting receiver receipt. SQLite stores projects and GNNet runs. The optional DuckDB and Parquet sample serves the permitted warehouse catalog.
+
+[Current status and acceptance evidence](PROJECT_STATUS.md) · [Paired lab and inference reproduction](docs/RECOVERY_ACCEPTANCE.md)
 
 ## Setup on Windows (Command Prompt)
 
@@ -40,7 +39,7 @@ set PYTHONPATH=backend
 python scripts\prepare_gnnet.py --root D:\ImpactTwin\data --split train --out datasets\processed\gnnet_train_smoke.jsonl --max-records 2000
 ```
 
-Inspect the record count and disk usage. For a full conversion, omit `--max-records` and use `gnnet_train.jsonl`. Convert validation and labelled test to separate files. Do not use validation or test records for training. The path-level conversion can create large JSONL files, so retain only the outputs you need.
+Inspect the record count and disk usage. Keep the original compressed archives as the bulk research source. The research runner controls reserved evaluation access through checksum-bound authorizations. [Full sampling protocol and split controls](docs/experiments/gnnet-campaign/final-protocol.md)
 
 ## Train and compare the four GNNs
 

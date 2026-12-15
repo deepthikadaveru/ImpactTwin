@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { GnnetDocument } from '../src/studioTypes';
 
 test.use({ channel: 'chrome', launchOptions: { args: ['--renderer-process-limit=1'] } });
 const app = process.env.IMPACTTWIN_TEST_URL ?? 'http://127.0.0.1:5173/';
@@ -73,4 +74,43 @@ test('imports the lab baseline, exercises eight edit modes and compares the actu
   await mode('Capacity').click();
   await inspector.getByRole('slider', { name: /Capacity in both directions/ }).press('ArrowRight');
   await expect(result).toHaveCount(0);
+});
+
+test('forecasts a combined GNNet proposal through all four checkpoints and reveals its recorded baseline', async ({page, request}) => {
+  test.skip(process.env.IMPACTTWIN_VERIFY_LOCAL_MODELS !== '1' || process.env.IMPACTTWIN_VERIFY_DATASET !== '1',
+    'Requires the approved catalog and the four local checkpoints.');
+  const api = process.env.IMPACTTWIN_TEST_API ?? 'http://localhost:8000';
+  // Approved 25-router quiet training catalog scenario also used in the bounded CPU verification.
+  const id = '7179d40327bc342cdc10ba4286bbd336d108da8f3abf83795bd7005ab4e12731';
+  const response = await request.get(`${api}/api/dataset-explorer/scenarios/${id}`);
+  await expect(response).toBeOK();
+  const {document}: {document: GnnetDocument} = await response.json();
+  const active = document.flows.find(flow => flow.offered_rate > 0 && flow.route.length >= 3)!;
+  const failure = JSON.stringify(active.route.slice(0, 2));
+  const link = document.links.find(row => row.forward.bandwidth >= 20_000
+    && JSON.stringify([row.source, row.target]) !== failure)!;
+  await page.goto(app);
+  await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('button', {name: 'Studio', exact: true}).click();
+  await page.getByRole('button', {name: /GNNet research/}).click();
+  await page.getByLabel('Search', {exact: true}).fill(id);
+  await page.getByRole('button', {name: 'Open experiment', exact: true}).click();
+  const dock = page.locator('aside.rc-edit-dock');
+  await dock.getByLabel('Direction').selectOption(JSON.stringify([link.source, link.target]));
+  await dock.getByLabel('Capacity · native units').fill(String(link.forward.bandwidth * .8));
+  await dock.getByRole('button', {name: 'Traffic', exact: true}).click();
+  await dock.getByRole('combobox', {name: 'Flow', exact: true})
+    .selectOption({value: JSON.stringify([active.route[0], active.route.at(-1)])});
+  await dock.getByLabel('Offered rate · native units').fill(String(active.offered_rate * 1.15));
+  await dock.getByRole('button', {name: 'Failure', exact: true}).click();
+  await dock.getByLabel('Direction').selectOption(failure);
+  await dock.getByRole('button', {name: 'Disconnect direction'}).click();
+  await expect(page.getByText('Pending changes (3)')).toBeVisible();
+  await dock.getByRole('button', {name: 'Forecast proposal'}).click();
+  await expect(page.getByText(/600 matched flows · 600 original active/)).toBeVisible({timeout: 20000});
+  for (const model of ['GraphSAGE', 'ChebNet', 'ResGatedGCN', 'GraphTransformer'])
+    await expect(page.getByRole('row', {name: new RegExp(`^${model} · delay `)})).toBeVisible();
+  await page.getByRole('navigation', {name: 'Network workflow'}).getByRole('button', {name: /Verify · Digital Twin/}).click();
+  await page.getByRole('button', {name: 'Show recorded baseline outcomes'}).click();
+  await expect(page.getByRole('columnheader', {name: 'Baseline MAE'})).toBeVisible();
+  await expect(page.getByText(/No measured proposal delta is available/)).toBeVisible();
 });
