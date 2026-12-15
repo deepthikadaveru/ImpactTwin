@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import Field
+from pydantic import Field, FiniteFloat
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,6 +34,29 @@ BLIND_PROTOCOL = "gnnet-config-only-v1"
 class CatalogProject(StudioModel):
     name: Name
     description: str = Field(default="", max_length=1000)
+
+
+class InterventionEdits(StudioModel):
+    capacities: dict[str, Annotated[FiniteFloat, Field(ge=10_000, le=100_000)]] = Field(default_factory=dict, max_length=2500)
+    rates: dict[str, Annotated[FiniteFloat, Field(ge=0, le=1e9)]] = Field(default_factory=dict, max_length=2500)
+    failed: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=2500)
+    routers: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=50)
+
+
+@router.post("/scenarios/{scenario_key}/intervention-forecast")
+def intervention_forecast(scenario_key: str, edits: InterventionEdits, db: Session = Depends(get_db)):
+    row = get_scenario(db, scenario_key)
+    document, _ = read_configuration(db, row)
+    try:
+        result = gnnet_forecast.forecast_edits(document, edits)
+    except gnnet_forecast.InferenceUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (OSError, RuntimeError, KeyError) as exc:
+        raise HTTPException(503, "Verified provisional model output is unavailable.") from exc
+    return result | {"scenario_id": row.id, "configuration_sha256": document.provenance.configuration_sha256,
+                     "edits": edits.model_dump(mode="json"), "units": UNITS}
 
 
 def utc_now():
