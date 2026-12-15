@@ -1,0 +1,194 @@
+{
+  "name": "Ring resilience",
+  "description": "Synthetic ImpactTwin network. Suggested experiment: Disconnect R1\u2013R2, then restore it and disable R4. No archived GNNet provenance.",
+  "document": {
+    "format": "impacttwin.network.v1",
+    "nodes": [
+      {
+        "id": "r1",
+        "name": "R1",
+        "kind": "router",
+        "x": 620.0,
+        "y": 300.0
+      },
+      {
+        "id": "r2",
+        "name": "R2",
+        "kind": "router",
+        "x": 540.92,
+        "y": 490.92
+      },
+      {
+        "id": "r3",
+        "name": "R3",
+        "kind": "router",
+        "x": 350.0,
+        "y": 570.0
+      },
+      {
+        "id": "r4",
+        "name": "R4",
+        "kind": "router",
+        "x": 159.08,
+        "y": 490.92
+      },
+      {
+        "id": "r5",
+        "name": "R5",
+        "kind": "router",
+        "x": 80.0,
+        "y": 300.0
+      },
+      {
+        "id": "r6",
+        "name": "R6",
+        "kind": "router",
+        "x": 159.08,
+        "y": 109.08
+      },
+      {
+        "id": "r7",
+        "name": "R7",
+        "kind": "router",
+        "x": 350.0,
+        "y": 30.0
+      },
+      {
+        "id": "r8",
+        "name": "R8",
+        "kind": "router",
+        "x": 540.92,
+        "y": 109.08
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "source": "r1",
+        "target": "r2",
+        "source_port": "eth1",
+        "target_port": "eth1",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l2",
+        "source": "r1",
+        "target": "r8",
+        "source_port": "eth2",
+        "target_port": "eth2",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l3",
+        "source": "r2",
+        "target": "r3",
+        "source_port": "eth3",
+        "target_port": "eth3",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l4",
+        "source": "r3",
+        "target": "r4",
+        "source_port": "eth4",
+        "target_port": "eth4",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l5",
+        "source": "r4",
+        "target": "r5",
+        "source_port": "eth5",
+        "target_port": "eth5",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l6",
+        "source": "r5",
+        "target": "r6",
+        "source_port": "eth6",
+        "target_port": "eth6",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l7",
+        "source": "r6",
+        "target": "r7",
+        "source_port": "eth7",
+        "target_port": "eth7",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l8",
+        "source": "r7",
+        "target": "r8",
+        "source_port": "eth8",
+        "target_port": "eth8",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      }
+    ],
+    "demands": [
+      {
+        "source": "r1",
+        "target": "r4",
+        "mbps": 5,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r3",
+        "target": "r6",
+        "mbps": 4,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r8",
+        "target": "r2",
+        "mbps": 3,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}

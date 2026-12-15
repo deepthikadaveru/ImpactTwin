@@ -1,0 +1,141 @@
+{
+  "name": "Linear bottleneck",
+  "description": "Synthetic ImpactTwin network. Suggested experiment: Increase R3\u2013R4 capacity from 5 to 20 Mb/s, then simulate packet loss. No archived GNNet provenance.",
+  "document": {
+    "format": "impacttwin.network.v1",
+    "nodes": [
+      {
+        "id": "r1",
+        "name": "R1",
+        "kind": "router",
+        "x": 0.0,
+        "y": 150.0
+      },
+      {
+        "id": "r2",
+        "name": "R2",
+        "kind": "router",
+        "x": 145.0,
+        "y": 150.0
+      },
+      {
+        "id": "r3",
+        "name": "R3",
+        "kind": "router",
+        "x": 290.0,
+        "y": 150.0
+      },
+      {
+        "id": "r4",
+        "name": "R4",
+        "kind": "router",
+        "x": 435.0,
+        "y": 150.0
+      },
+      {
+        "id": "r5",
+        "name": "R5",
+        "kind": "router",
+        "x": 580.0,
+        "y": 150.0
+      },
+      {
+        "id": "r6",
+        "name": "R6",
+        "kind": "router",
+        "x": 725.0,
+        "y": 150.0
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "source": "r1",
+        "target": "r2",
+        "source_port": "eth1",
+        "target_port": "eth1",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l2",
+        "source": "r2",
+        "target": "r3",
+        "source_port": "eth2",
+        "target_port": "eth2",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l3",
+        "source": "r3",
+        "target": "r4",
+        "source_port": "eth3",
+        "target_port": "eth3",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 5,
+        "reverse_capacity_mbps": 5,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l4",
+        "source": "r4",
+        "target": "r5",
+        "source_port": "eth4",
+        "target_port": "eth4",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l5",
+        "source": "r5",
+        "target": "r6",
+        "source_port": "eth5",
+        "target_port": "eth5",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      }
+    ],
+    "demands": [
+      {
+        "source": "r1",
+        "target": "r6",
+        "mbps": 7,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r2",
+        "target": "r5",
+        "mbps": 6,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r6",
+        "target": "r1",
+        "mbps": 2,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}

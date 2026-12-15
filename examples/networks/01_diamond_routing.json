@@ -1,0 +1,100 @@
+{
+  "name": "Diamond routing",
+  "description": "Synthetic ImpactTwin network. Suggested experiment: Raise R1\u2013R2 routing cost from 10 to 30; observe route redistribution. No archived GNNet provenance.",
+  "document": {
+    "format": "impacttwin.network.v1",
+    "nodes": [
+      {
+        "id": "r1",
+        "name": "R1",
+        "kind": "router",
+        "x": 0.0,
+        "y": 150.0
+      },
+      {
+        "id": "r2",
+        "name": "R2",
+        "kind": "router",
+        "x": 200.0,
+        "y": 0.0
+      },
+      {
+        "id": "r3",
+        "name": "R3",
+        "kind": "router",
+        "x": 200.0,
+        "y": 300.0
+      },
+      {
+        "id": "r4",
+        "name": "R4",
+        "kind": "router",
+        "x": 400.0,
+        "y": 150.0
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "source": "r1",
+        "target": "r2",
+        "source_port": "eth1",
+        "target_port": "eth1",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l2",
+        "source": "r1",
+        "target": "r3",
+        "source_port": "eth2",
+        "target_port": "eth2",
+        "cost": 20,
+        "reverse_cost": 20,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l3",
+        "source": "r2",
+        "target": "r4",
+        "source_port": "eth3",
+        "target_port": "eth3",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l4",
+        "source": "r3",
+        "target": "r4",
+        "source_port": "eth4",
+        "target_port": "eth4",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      }
+    ],
+    "demands": [
+      {
+        "source": "r1",
+        "target": "r4",
+        "mbps": 6,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}

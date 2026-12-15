@@ -1,0 +1,843 @@
+{
+  "name": "Dual-ring backbone",
+  "description": "Synthetic ImpactTwin network. Suggested experiment: Disconnect a ring segment and inspect alternate paths. No archived GNNet provenance.",
+  "document": {
+    "format": "impacttwin.network.v1",
+    "nodes": [
+      {
+        "id": "r1",
+        "name": "R1",
+        "kind": "router",
+        "x": 720.0,
+        "y": 400.0
+      },
+      {
+        "id": "r2",
+        "name": "R2",
+        "kind": "router",
+        "x": 692.33,
+        "y": 530.16
+      },
+      {
+        "id": "r3",
+        "name": "R3",
+        "kind": "router",
+        "x": 614.12,
+        "y": 637.81
+      },
+      {
+        "id": "r4",
+        "name": "R4",
+        "kind": "router",
+        "x": 498.89,
+        "y": 704.34
+      },
+      {
+        "id": "r5",
+        "name": "R5",
+        "kind": "router",
+        "x": 366.55,
+        "y": 718.25
+      },
+      {
+        "id": "r6",
+        "name": "R6",
+        "kind": "router",
+        "x": 240.0,
+        "y": 677.13
+      },
+      {
+        "id": "r7",
+        "name": "R7",
+        "kind": "router",
+        "x": 141.11,
+        "y": 588.09
+      },
+      {
+        "id": "r8",
+        "name": "R8",
+        "kind": "router",
+        "x": 86.99,
+        "y": 466.53
+      },
+      {
+        "id": "r9",
+        "name": "R9",
+        "kind": "router",
+        "x": 86.99,
+        "y": 333.47
+      },
+      {
+        "id": "r10",
+        "name": "R10",
+        "kind": "router",
+        "x": 141.11,
+        "y": 211.91
+      },
+      {
+        "id": "r11",
+        "name": "R11",
+        "kind": "router",
+        "x": 240.0,
+        "y": 122.87
+      },
+      {
+        "id": "r12",
+        "name": "R12",
+        "kind": "router",
+        "x": 366.55,
+        "y": 81.75
+      },
+      {
+        "id": "r13",
+        "name": "R13",
+        "kind": "router",
+        "x": 498.89,
+        "y": 95.66
+      },
+      {
+        "id": "r14",
+        "name": "R14",
+        "kind": "router",
+        "x": 614.12,
+        "y": 162.19
+      },
+      {
+        "id": "r15",
+        "name": "R15",
+        "kind": "router",
+        "x": 692.33,
+        "y": 269.84
+      },
+      {
+        "id": "r16",
+        "name": "R16",
+        "kind": "router",
+        "x": 585.0,
+        "y": 400.0
+      },
+      {
+        "id": "r17",
+        "name": "R17",
+        "kind": "router",
+        "x": 569.01,
+        "y": 475.25
+      },
+      {
+        "id": "r18",
+        "name": "R18",
+        "kind": "router",
+        "x": 523.79,
+        "y": 537.48
+      },
+      {
+        "id": "r19",
+        "name": "R19",
+        "kind": "router",
+        "x": 457.17,
+        "y": 575.95
+      },
+      {
+        "id": "r20",
+        "name": "R20",
+        "kind": "router",
+        "x": 380.66,
+        "y": 583.99
+      },
+      {
+        "id": "r21",
+        "name": "R21",
+        "kind": "router",
+        "x": 307.5,
+        "y": 560.21
+      },
+      {
+        "id": "r22",
+        "name": "R22",
+        "kind": "router",
+        "x": 250.33,
+        "y": 508.74
+      },
+      {
+        "id": "r23",
+        "name": "R23",
+        "kind": "router",
+        "x": 219.04,
+        "y": 438.46
+      },
+      {
+        "id": "r24",
+        "name": "R24",
+        "kind": "router",
+        "x": 219.04,
+        "y": 361.54
+      },
+      {
+        "id": "r25",
+        "name": "R25",
+        "kind": "router",
+        "x": 250.33,
+        "y": 291.26
+      },
+      {
+        "id": "r26",
+        "name": "R26",
+        "kind": "router",
+        "x": 307.5,
+        "y": 239.79
+      },
+      {
+        "id": "r27",
+        "name": "R27",
+        "kind": "router",
+        "x": 380.66,
+        "y": 216.01
+      },
+      {
+        "id": "r28",
+        "name": "R28",
+        "kind": "router",
+        "x": 457.17,
+        "y": 224.05
+      },
+      {
+        "id": "r29",
+        "name": "R29",
+        "kind": "router",
+        "x": 523.79,
+        "y": 262.52
+      },
+      {
+        "id": "r30",
+        "name": "R30",
+        "kind": "router",
+        "x": 569.01,
+        "y": 324.75
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "source": "r1",
+        "target": "r2",
+        "source_port": "eth1",
+        "target_port": "eth1",
+        "cost": 38,
+        "reverse_cost": 19,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l2",
+        "source": "r1",
+        "target": "r15",
+        "source_port": "eth2",
+        "target_port": "eth2",
+        "cost": 12,
+        "reverse_cost": 20,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l3",
+        "source": "r1",
+        "target": "r16",
+        "source_port": "eth3",
+        "target_port": "eth3",
+        "cost": 37,
+        "reverse_cost": 16,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l4",
+        "source": "r2",
+        "target": "r3",
+        "source_port": "eth4",
+        "target_port": "eth4",
+        "cost": 31,
+        "reverse_cost": 13,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l5",
+        "source": "r2",
+        "target": "r17",
+        "source_port": "eth5",
+        "target_port": "eth5",
+        "cost": 17,
+        "reverse_cost": 28,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l6",
+        "source": "r3",
+        "target": "r4",
+        "source_port": "eth6",
+        "target_port": "eth6",
+        "cost": 17,
+        "reverse_cost": 37,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l7",
+        "source": "r3",
+        "target": "r18",
+        "source_port": "eth7",
+        "target_port": "eth7",
+        "cost": 21,
+        "reverse_cost": 12,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l8",
+        "source": "r4",
+        "target": "r5",
+        "source_port": "eth8",
+        "target_port": "eth8",
+        "cost": 9,
+        "reverse_cost": 34,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l9",
+        "source": "r4",
+        "target": "r19",
+        "source_port": "eth9",
+        "target_port": "eth9",
+        "cost": 13,
+        "reverse_cost": 21,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l10",
+        "source": "r5",
+        "target": "r6",
+        "source_port": "eth10",
+        "target_port": "eth10",
+        "cost": 18,
+        "reverse_cost": 14,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l11",
+        "source": "r5",
+        "target": "r20",
+        "source_port": "eth11",
+        "target_port": "eth11",
+        "cost": 17,
+        "reverse_cost": 37,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l12",
+        "source": "r6",
+        "target": "r7",
+        "source_port": "eth12",
+        "target_port": "eth12",
+        "cost": 27,
+        "reverse_cost": 24,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l13",
+        "source": "r6",
+        "target": "r21",
+        "source_port": "eth13",
+        "target_port": "eth13",
+        "cost": 13,
+        "reverse_cost": 11,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l14",
+        "source": "r7",
+        "target": "r8",
+        "source_port": "eth14",
+        "target_port": "eth14",
+        "cost": 8,
+        "reverse_cost": 7,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l15",
+        "source": "r7",
+        "target": "r22",
+        "source_port": "eth15",
+        "target_port": "eth15",
+        "cost": 9,
+        "reverse_cost": 7,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l16",
+        "source": "r8",
+        "target": "r9",
+        "source_port": "eth16",
+        "target_port": "eth16",
+        "cost": 39,
+        "reverse_cost": 14,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l17",
+        "source": "r8",
+        "target": "r23",
+        "source_port": "eth17",
+        "target_port": "eth17",
+        "cost": 14,
+        "reverse_cost": 12,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l18",
+        "source": "r9",
+        "target": "r10",
+        "source_port": "eth18",
+        "target_port": "eth18",
+        "cost": 39,
+        "reverse_cost": 37,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l19",
+        "source": "r9",
+        "target": "r24",
+        "source_port": "eth19",
+        "target_port": "eth19",
+        "cost": 34,
+        "reverse_cost": 21,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l20",
+        "source": "r10",
+        "target": "r11",
+        "source_port": "eth20",
+        "target_port": "eth20",
+        "cost": 31,
+        "reverse_cost": 19,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l21",
+        "source": "r10",
+        "target": "r25",
+        "source_port": "eth21",
+        "target_port": "eth21",
+        "cost": 33,
+        "reverse_cost": 9,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l22",
+        "source": "r11",
+        "target": "r12",
+        "source_port": "eth22",
+        "target_port": "eth22",
+        "cost": 11,
+        "reverse_cost": 9,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l23",
+        "source": "r11",
+        "target": "r26",
+        "source_port": "eth23",
+        "target_port": "eth23",
+        "cost": 17,
+        "reverse_cost": 7,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l24",
+        "source": "r12",
+        "target": "r13",
+        "source_port": "eth24",
+        "target_port": "eth24",
+        "cost": 10,
+        "reverse_cost": 39,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l25",
+        "source": "r12",
+        "target": "r27",
+        "source_port": "eth25",
+        "target_port": "eth25",
+        "cost": 39,
+        "reverse_cost": 26,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l26",
+        "source": "r13",
+        "target": "r14",
+        "source_port": "eth26",
+        "target_port": "eth26",
+        "cost": 18,
+        "reverse_cost": 37,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l27",
+        "source": "r13",
+        "target": "r28",
+        "source_port": "eth27",
+        "target_port": "eth27",
+        "cost": 36,
+        "reverse_cost": 13,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l28",
+        "source": "r14",
+        "target": "r15",
+        "source_port": "eth28",
+        "target_port": "eth28",
+        "cost": 12,
+        "reverse_cost": 9,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l29",
+        "source": "r14",
+        "target": "r29",
+        "source_port": "eth29",
+        "target_port": "eth29",
+        "cost": 39,
+        "reverse_cost": 8,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l30",
+        "source": "r15",
+        "target": "r30",
+        "source_port": "eth30",
+        "target_port": "eth30",
+        "cost": 38,
+        "reverse_cost": 7,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l31",
+        "source": "r16",
+        "target": "r17",
+        "source_port": "eth31",
+        "target_port": "eth31",
+        "cost": 35,
+        "reverse_cost": 36,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l32",
+        "source": "r16",
+        "target": "r30",
+        "source_port": "eth32",
+        "target_port": "eth32",
+        "cost": 32,
+        "reverse_cost": 16,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l33",
+        "source": "r17",
+        "target": "r18",
+        "source_port": "eth33",
+        "target_port": "eth33",
+        "cost": 11,
+        "reverse_cost": 31,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l34",
+        "source": "r18",
+        "target": "r19",
+        "source_port": "eth34",
+        "target_port": "eth34",
+        "cost": 35,
+        "reverse_cost": 31,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l35",
+        "source": "r19",
+        "target": "r20",
+        "source_port": "eth35",
+        "target_port": "eth35",
+        "cost": 12,
+        "reverse_cost": 19,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l36",
+        "source": "r20",
+        "target": "r21",
+        "source_port": "eth36",
+        "target_port": "eth36",
+        "cost": 7,
+        "reverse_cost": 34,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l37",
+        "source": "r21",
+        "target": "r22",
+        "source_port": "eth37",
+        "target_port": "eth37",
+        "cost": 12,
+        "reverse_cost": 18,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l38",
+        "source": "r22",
+        "target": "r23",
+        "source_port": "eth38",
+        "target_port": "eth38",
+        "cost": 31,
+        "reverse_cost": 20,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l39",
+        "source": "r23",
+        "target": "r24",
+        "source_port": "eth39",
+        "target_port": "eth39",
+        "cost": 7,
+        "reverse_cost": 27,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l40",
+        "source": "r24",
+        "target": "r25",
+        "source_port": "eth40",
+        "target_port": "eth40",
+        "cost": 15,
+        "reverse_cost": 24,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l41",
+        "source": "r25",
+        "target": "r26",
+        "source_port": "eth41",
+        "target_port": "eth41",
+        "cost": 20,
+        "reverse_cost": 39,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l42",
+        "source": "r26",
+        "target": "r27",
+        "source_port": "eth42",
+        "target_port": "eth42",
+        "cost": 18,
+        "reverse_cost": 15,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l43",
+        "source": "r27",
+        "target": "r28",
+        "source_port": "eth43",
+        "target_port": "eth43",
+        "cost": 21,
+        "reverse_cost": 20,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l44",
+        "source": "r28",
+        "target": "r29",
+        "source_port": "eth44",
+        "target_port": "eth44",
+        "cost": 32,
+        "reverse_cost": 28,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l45",
+        "source": "r29",
+        "target": "r30",
+        "source_port": "eth45",
+        "target_port": "eth45",
+        "cost": 12,
+        "reverse_cost": 22,
+        "capacity_mbps": 25,
+        "reverse_capacity_mbps": 25,
+        "source_ip": null,
+        "target_ip": null
+      }
+    ],
+    "demands": [
+      {
+        "source": "r1",
+        "target": "r4",
+        "mbps": 4,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r2",
+        "target": "r18",
+        "mbps": 3,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r17",
+        "target": "r20",
+        "mbps": 4,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r13",
+        "target": "r28",
+        "mbps": 2,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r21",
+        "target": "r23",
+        "mbps": 3,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}
