@@ -340,3 +340,13 @@ def reveal_outcomes(run_id: str, db: Session = Depends(get_db)):
             if reveal is None:
                 raise
     return run_response(run, reveal)
+
+
+@router.get("/scenarios/{scenario_key}/baseline-evidence")
+def baseline_evidence(scenario_key: str, db: Session = Depends(get_db)):
+    scenario = get_scenario(db, scenario_key)
+    actuals, _ = reveal_measurements(db, scenario)
+    if not actuals:
+        raise HTTPException(404, "No recorded outcomes for this baseline.")
+    return {"scenario_id": scenario.id, "configuration_sha256": scenario.provenance["configuration_sha256"],
+            "evidence": "gnnet_training_simulation", "units": UNITS, "actuals": actuals}
