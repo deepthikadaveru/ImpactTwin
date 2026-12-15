@@ -40,6 +40,35 @@ def create(studio, template="ring", size=6):
     return response.json()
 
 
+def test_paired_frr_receipt_binds_both_designs_and_validates_goodput(studio):
+    from impacttwin.services.paired_lab import configuration_sha256
+    from impacttwin.studio_models import TopologyDocument
+
+    baseline = create(studio, size=3)["document"]
+    baseline["demands"] = [{"source": "r1", "target": "r3", "mbps": 1, "packet_bytes": 1000}]
+    proposal = deepcopy(baseline)
+    proposal["demands"][0]["mbps"] = 2
+    counter = {"source": "r1", "target": "r3", "packets": 100, "lost_packets": 20, "receiver_mbps": .32,
+               "raw": {"sender_packets": 100, "receiver_packets": 80, "receiver_payload_bytes": 80_000,
+                       "receiver_window_seconds": 2}}
+    def phase(document):
+        return {"configuration_sha256": configuration_sha256(TopologyDocument.model_validate(document)),
+                "flows": [deepcopy(counter)]}
+
+    receipt = {"format": "impacttwin.frr-outcomes.v1", "duration_seconds": 1,
+               "baseline": phase(baseline), "proposed": phase(proposal)}
+    payload = {"baseline": baseline, "proposed": proposal, "receipt": receipt}
+    url = STUDIO + "/tools/paired-frr-receipt"
+    review = studio.post(url, json=payload)
+    assert review.status_code == 200, review.text
+    assert review.json()["proposed"][0]["drop_fraction"] == .2
+    assert review.json()["baseline"][0]["jitter_ms"] is None
+    assert studio.post(url, json=payload | {"proposed": baseline}).status_code == 422
+    receipt["proposed"]["flows"][0]["receiver_mbps"] = 1
+    rejected = studio.post(url, json=payload)
+    assert rejected.status_code == 422 and "goodput" in rejected.json()["detail"]
+
+
 def test_project_lifecycle_and_stale_write(studio):
     project = create(studio)
     url = f"{STUDIO}/{project['id']}"

@@ -448,3 +448,68 @@ def suggest_addresses(document: TopologyDocument):
         return TopologyDocument.model_validate(raw)
     except (StopIteration, ValidationError) as exc:
         raise HTTPException(422, "Automatic addressing has no suitable space in its isolated /16 pool.") from exc
+
+
+class TwinExperiment(StudioModel):
+    baseline: TopologyDocument
+    proposed: TopologyDocument
+    duration_seconds: float = Field(default=1, gt=0, le=10, allow_inf_nan=False)
+    buffer_packets: int = Field(default=32, ge=0, le=1024)
+    propagation_ms: float = Field(default=1, ge=0, le=1000, allow_inf_nan=False)
+
+
+@router.post("/tools/packet-twin")
+def packet_twin(payload: TwinExperiment):
+    from .packet_twin import paired_twin
+    try:
+        return paired_twin(payload.baseline, payload.proposed, payload.duration_seconds,
+                           payload.buffer_packets, payload.propagation_ms)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+class CustomForecastRequest(StudioModel):
+    baseline: TopologyDocument
+    proposed: TopologyDocument
+    accept_exploratory_mapping: bool = False
+
+
+@router.post("/tools/custom-forecast")
+def custom_forecast(payload: CustomForecastRequest):
+    from .gnnet_forecast import forecast_custom
+    if not payload.accept_exploratory_mapping:
+        raise HTTPException(422, "Explicitly accept the unvalidated feature-unit mapping.")
+    try:
+        return forecast_custom(payload.baseline, payload.proposed)
+    except InferenceUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (OSError, RuntimeError, KeyError) as exc:
+        raise HTTPException(503, "Verified provisional checkpoints unavailable.") from exc
+
+
+@router.post("/tools/paired-frr-bundle")
+def paired_frr_bundle(payload: TwinExperiment):
+    from .paired_lab import prepare_pair
+    try:
+        files = prepare_pair(payload.baseline, payload.proposed, payload.duration_seconds)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(bundle_zip(files), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="impacttwin-paired-frr.zip"'})
+
+
+class FrrReceiptReview(StudioModel):
+    baseline: TopologyDocument
+    proposed: TopologyDocument
+    receipt: dict
+
+
+@router.post("/tools/paired-frr-receipt")
+def paired_frr_receipt(payload: FrrReceiptReview):
+    from .paired_lab import review_receipt
+    try:
+        return review_receipt(payload.baseline, payload.proposed, payload.receipt)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

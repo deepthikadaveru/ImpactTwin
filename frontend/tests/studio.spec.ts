@@ -1,3 +1,4 @@
+import { openDesigner } from './navigation';
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome' });
@@ -7,7 +8,7 @@ test('creates, edits, reviews and reopens a six-router topology', async ({ page 
   const name = 'Campus ring ' + Date.now();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill(name);
@@ -56,7 +57,7 @@ test('creates, edits, reviews and reopens a six-router topology', async ({ page 
   await page.getByRole('button', { name: 'Save new version' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved version 2.');
   await page.reload();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('complementary', { name: 'Projects' }).getByRole('button', { name: new RegExp(name) }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await page.getByLabel('Find device').selectOption('r1');
@@ -72,7 +73,7 @@ test('imports, exports and recovers a project using the mobile workspace', async
   const name = 'Import ' + Date.now();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   const input = page.getByLabel('Network import file');
   const xml = '<graphml xmlns="http://graphml.graphdrawing.org/xmlns"><graph edgedefault="directed">' +
@@ -100,7 +101,7 @@ test('imports, exports and recovers a project using the mobile workspace', async
 
 test('connects traffic to a configured capacity risk and reviews a link removal', async ({ page }) => {
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill('Traffic lab ' + Date.now());
@@ -126,7 +127,7 @@ test('connects traffic to a configured capacity risk and reviews a link removal'
 
 test('preflights a saved lab revision and downloads the review bundle after addressing', async ({ page }, testInfo) => {
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await expect(page.getByRole('heading', { name: 'Choose a network to explore' })).toBeVisible();
   await page.getByText('New network', { exact: true }).click();
   await page.getByLabel('Project name', { exact: true }).fill('Lab bundle ' + Date.now());

@@ -1,3 +1,23 @@
+# Project recovery and acceptance status
+
+**Updated 15 December 2026, 22:54 IST.** The draft review source is `design/studio-review` and the verified implementation commit is `f801bcf`. This status accompanies the documentation commit on that branch. The PR target is `fix/research-validity-and-data-quality` at `cb7963a`. At recovery, the local review branch and remote matched at `f79c3b3`, and GitHub reported the draft PR open and mergeable. [PR #2](https://github.com/deepthikadaveru/ImpactTwin/pull/2)
+
+ImpactTwin lets an operator choose, import or build a network, inspect the baseline, make a cumulative proposal, compare calculated and predicted effects, run supported experiments and review the evidence. The React/Vite frontend uses FastAPI, a SQLite revision and run store, NetworkX routing, a bounded packet twin, four CPU PyTorch checkpoints, the optional 300-scenario GNNet warehouse and an isolated Debian Containerlab/FRRouting runner. The raw GNNet archives remain the research source. [Architecture, prioritized audit, full evidence and commands](docs/RECOVERY_ACCEPTANCE.md)
+
+| Gate | Current status |
+| --- | --- |
+| 1. Combined-change GNN | Executed using all four checkpoints. Individual capacity, traffic and direction failure, router failure and a combined proposal exercised on approved training-catalog configurations. The combined 25-router run reproduced all 600 estimates per model. The 50-router case scored 2,450 flows. Router failure abstained on 48 of 600. |
+| 2. Unseen-network prediction | Exploratory execution verified for six flows on an imported synthetic 25-router design. Feature shape, routing, unit assumptions and wrong-size abstention checked. Generalization and calibration remain unverified. |
+| 3. Virtual packet twin | Verified against bounded analytic UDP fixtures. Fixed injection and queue-boundary rounding, and capped guided ECMP previews while counting all routes for load. |
+| 4. FRRouting twin | Executed on two isolated three-router states. Each matched expected installed routes and Full neighbors twice, passed six loopback probes and cleaned up. Existing lab container identities matched the preflight. |
+| 5. Prediction verification | GNNet baseline, synthetic twin and FRR evidence each retain their own provenance. The new Studio import matches both design hashes and receiver counters. On one matched flow, loss-change error between packet twin and FRR was 2.1 percentage points. GNN-to-FRR and absolute delay accuracy remain unqualified. |
+| 6. Independent evaluation | Blocked on owner approval. Metadata-only audit validated four shared tiers, eight selected checkpoints and reservation-disjoint visit ledgers. The stress manifest is now bound to authorization. Historical parity-test exposure is recorded in the audit. |
+| 7. End to end | 109 backend tests passed with one CUDA-only skip. Production frontend build passed. Playwright passed 28 regression checks in 48.3 s and the added combined GNNet proposal and baseline-reveal check in 8.7 s on a separate run. Coverage includes the actual receiver receipt, eight edit modes, persistence, and 25- and 50-router workflows. |
+
+The live trial sent 250 baseline datagrams with zero loss and 1,000 proposed datagrams with 447 lost. Receiver goodput was 0.666366 and 1.474160 Mb/s over the receiver windows. R1→R3 changed from cost 5 to 20. The four-checkpoint verification used 17.57 wall seconds and peaked at 307,908,608 bytes. No GNN training or protected-label evaluation ran. Evidence is in `data/processed/recovery-20261215/`, including `frRun-1/outcomes.json`, `inference.json`, `freeze-metadata-audit.json`, `pytest-before.log`, `pytest-after.log`, `build-final.log`, `browser-c.log` and `browser-e.log`.
+
+Next action is the owner’s decision to freeze the campaign at an agreed matched tier and explicitly authorize independent development evaluation. The historical access needs a sensitivity analysis under that approval. The official labelled test requires its own later freeze. The existing five-router R1 returned an empty OSPF neighbor table after Debian start. Any new experiment on that legacy topology requires a separate recovery window. Structured experiment history, automatic persistence of imported custom evidence, and calibration for unseen networks remain open. Keep the PR in draft.
+
 # GNNet warehouse feasibility and foundation (2026-12-14)
 
 - Synchronized base `b2c3a81`. `./.venv/Scripts/python.exe scripts/gnnet_warehouse.py audit` inventoried all 5,424 inner archives, 4,656 ancillary files and four outer packages by name and file size. D: had about 69.49 GiB free. The warehouse excluded all 36 locked training archives and all three nontraining partitions.

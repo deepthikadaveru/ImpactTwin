@@ -1,0 +1,261 @@
+{
+  "name": "Branch office tree",
+  "description": "Synthetic ImpactTwin network. Suggested experiment: Disable R2 to isolate its branch; inspect unreachable flows. No archived GNNet provenance.",
+  "document": {
+    "format": "impacttwin.network.v1",
+    "nodes": [
+      {
+        "id": "r1",
+        "name": "R1",
+        "kind": "router",
+        "x": 450.0,
+        "y": 0.0
+      },
+      {
+        "id": "r2",
+        "name": "R2",
+        "kind": "router",
+        "x": 225.0,
+        "y": 130.0
+      },
+      {
+        "id": "r3",
+        "name": "R3",
+        "kind": "router",
+        "x": 675.0,
+        "y": 130.0
+      },
+      {
+        "id": "r4",
+        "name": "R4",
+        "kind": "router",
+        "x": 112.5,
+        "y": 260.0
+      },
+      {
+        "id": "r5",
+        "name": "R5",
+        "kind": "router",
+        "x": 337.5,
+        "y": 260.0
+      },
+      {
+        "id": "r6",
+        "name": "R6",
+        "kind": "router",
+        "x": 562.5,
+        "y": 260.0
+      },
+      {
+        "id": "r7",
+        "name": "R7",
+        "kind": "router",
+        "x": 787.5,
+        "y": 260.0
+      },
+      {
+        "id": "r8",
+        "name": "R8",
+        "kind": "router",
+        "x": 56.25,
+        "y": 390.0
+      },
+      {
+        "id": "r9",
+        "name": "R9",
+        "kind": "router",
+        "x": 168.75,
+        "y": 390.0
+      },
+      {
+        "id": "r10",
+        "name": "R10",
+        "kind": "router",
+        "x": 281.25,
+        "y": 390.0
+      },
+      {
+        "id": "r11",
+        "name": "R11",
+        "kind": "router",
+        "x": 393.75,
+        "y": 390.0
+      },
+      {
+        "id": "r12",
+        "name": "R12",
+        "kind": "router",
+        "x": 506.25,
+        "y": 390.0
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "source": "r1",
+        "target": "r2",
+        "source_port": "eth1",
+        "target_port": "eth1",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l2",
+        "source": "r1",
+        "target": "r3",
+        "source_port": "eth2",
+        "target_port": "eth2",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l3",
+        "source": "r2",
+        "target": "r4",
+        "source_port": "eth3",
+        "target_port": "eth3",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l4",
+        "source": "r2",
+        "target": "r5",
+        "source_port": "eth4",
+        "target_port": "eth4",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l5",
+        "source": "r3",
+        "target": "r6",
+        "source_port": "eth5",
+        "target_port": "eth5",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l6",
+        "source": "r3",
+        "target": "r7",
+        "source_port": "eth6",
+        "target_port": "eth6",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l7",
+        "source": "r4",
+        "target": "r8",
+        "source_port": "eth7",
+        "target_port": "eth7",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l8",
+        "source": "r4",
+        "target": "r9",
+        "source_port": "eth8",
+        "target_port": "eth8",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l9",
+        "source": "r5",
+        "target": "r10",
+        "source_port": "eth9",
+        "target_port": "eth9",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l10",
+        "source": "r5",
+        "target": "r11",
+        "source_port": "eth10",
+        "target_port": "eth10",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      },
+      {
+        "id": "l11",
+        "source": "r6",
+        "target": "r12",
+        "source_port": "eth11",
+        "target_port": "eth11",
+        "cost": 10,
+        "reverse_cost": 10,
+        "capacity_mbps": 10,
+        "reverse_capacity_mbps": 10,
+        "source_ip": null,
+        "target_ip": null
+      }
+    ],
+    "demands": [
+      {
+        "source": "r8",
+        "target": "r11",
+        "mbps": 3,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r9",
+        "target": "r12",
+        "mbps": 4,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      },
+      {
+        "source": "r10",
+        "target": "r1",
+        "mbps": 2,
+        "packet_bytes": 1200,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}

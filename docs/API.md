@@ -17,6 +17,10 @@ Routes below are relative to `/api/studio/projects`.
 | POST /tools/address | Returns the validated document with addresses added to unaddressed links. No write. |
 | POST /{id}/review | Compares `baseline_revision` with `proposed` for the inspected `source` and `target` plus the declared demands. No write. |
 | GET /{id}/lab-plan?revision=2 | Checks an active custom project's saved topology against bounded all-router laboratory constraints. A passing request with `download=true` returns the checksummed Containerlab ZIP. No Docker call or database write. |
+| POST /tools/packet-twin | Accepts canonical `baseline` and `proposed` documents, `duration_seconds`, `buffer_packets` and `propagation_ms`. Returns per-flow synthetic packet accounting, delay in ms, variance in ms² and loss fraction for bounded UDP. |
+| POST /tools/custom-forecast | Accepts the two documents and `accept_exploratory_mapping: true`. Returns provisional forecasts and coverage on supported 25–50-router explicit-route inputs under an exploratory Mb/s conversion. |
+| POST /tools/paired-frr-bundle | Accepts the two documents and an integer `duration_seconds` from 1–10. Returns a checksummed ZIP for the local isolated operator runner. |
+| POST /tools/paired-frr-receipt | Accepts the two documents and the operator's JSON `receipt`. Validates both configuration hashes and receiver counters. Returns matched identities, receiver goodput and loss, evidence provenance and the one-way-delay limitation. Invalid or mismatched evidence returns 422. |
 
 The portable format is `impacttwin.network.v1`. Draft capacities and demands are in Mb/s. The calculation response uses bits/s for capacities and demands, with dimensionless offered-load ratios. Revisions describe topology and workload. A project stored here has no deployment privileges.
 

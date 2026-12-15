@@ -1,3 +1,4 @@
+import { openDesigner } from './navigation';
 import { expect, test } from '@playwright/test';
 
 test.use({ channel: 'chrome', launchOptions: { args: ['--renderer-process-limit=1'] } });
@@ -18,8 +19,7 @@ test('loads a saved real Dataset Explorer scenario in the existing Network Studi
   await expect(saved).toBeOK();
 
   await page.goto(app);
-  await page.getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('button', { name: 'Network Studio' }).click();
+  await openDesigner(page);
   await page.getByRole('complementary', { name: 'Projects' })
     .getByRole('button', { name: `${name} Version 1` }).click();
   const activeFlows = new Intl.NumberFormat('en-US').format(items[0].active_flows);

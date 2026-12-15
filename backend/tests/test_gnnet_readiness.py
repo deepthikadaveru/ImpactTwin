@@ -33,6 +33,18 @@ def test_paired_intervention_preserves_configuration_and_rejects_mixed_changes(r
     assert intervention(before, before | {"traffic_rows": [2], "route_path": "other"}) is None
 
 
+def test_independent_freeze_rejects_a_changed_stress_manifest(tmp_path, research_scripts):
+    from evaluate_gnnet_comparison import file_sha, verify_stress_manifest
+
+    manifest = tmp_path / "validation-manifest.json"
+    manifest.write_bytes(b"approved validation cohort")
+    freeze = {"stress_manifest_sha256": file_sha(manifest)}
+    verify_stress_manifest(freeze, manifest)
+    manifest.write_bytes(b"different validation cohort")
+    with pytest.raises(ValueError, match="approved freeze"):
+        verify_stress_manifest(freeze, manifest)
+
+
 def test_reserved_evaluation_requires_matching_freeze_and_durable_state(tmp_path, research_scripts):
     import json
 
